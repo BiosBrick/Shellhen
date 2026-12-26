@@ -408,7 +408,7 @@ fn off(s: &mut Session, here: Option<&Session>, moved: bool) {
     let own = here.filter(|_| !moved);
     let blank = Session::default();
     let o = own.unwrap_or(&blank);
-    (s.agent_forward, s.x11, s.legacy, s.share_clipboard, s.viewer) = (o.agent_forward, o.x11, o.legacy, o.share_clipboard, o.viewer.clone());
+    (s.agent_forward, s.x11, s.legacy, s.share_clipboard, s.sound, s.viewer) = (o.agent_forward, o.x11, o.legacy, o.share_clipboard, o.sound, o.viewer.clone());
     // "Nessun agent" toglie e basta: può arrivare anche da fuori.
     if own.is_some() || s.agent != identity::NONE {
         s.agent = o.agent.clone();
@@ -582,7 +582,7 @@ fn guard(dir: &Path, file: &Map<String, Value>, out: &mut Vec<Part>) -> Res<()> 
             let _ = file.fill(&mut s);
             off(&mut s, None, false);
             let s = serde_json::to_value(s).map_err(err)?;
-            for k in identity::ACCESS.iter().chain(&["agentForward", "x11", "legacy", "shareClipboard", "viewer", "history", "versions", "log"]) {
+            for k in identity::ACCESS.iter().chain(&["agentForward", "x11", "legacy", "shareClipboard", "sound", "viewer", "history", "versions", "log"]) {
                 if o.contains_key(*k) || !(s[*k] == "" || s[*k] == false) {
                     o.insert(k.to_string(), s[*k].clone());
                 }
@@ -954,10 +954,10 @@ mod tests {
             s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             s
         };
-        let bad = json!({ "agentForward": true, "x11": true, "legacy": true, "shareClipboard": true, "viewer": "system", "agent": "/tmp/altrui", "env": "none", "notes": "x" });
+        let bad = json!({ "agentForward": true, "x11": true, "legacy": true, "shareClipboard": true, "sound": true, "viewer": "system", "agent": "/tmp/altrui", "env": "none", "notes": "x" });
         save(d, "settings", &json!({ "folders": { "Clienti": { "env": "prod" } } })).unwrap();
         save(d, "identities", &json!([{ "id": "i1", "name": "D", "user": "deploy", "agent": "/tmp/mio" }])).unwrap();
-        let chosen = json!({ "agentForward": true, "x11": true, "legacy": true, "shareClipboard": true, "viewer": "system", "agent": "/tmp/mio" });
+        let chosen = json!({ "agentForward": true, "x11": true, "legacy": true, "shareClipboard": true, "sound": true, "viewer": "system", "agent": "/tmp/mio" });
         save(d, "sessions", &json!([s("prod", json!({ "env": "prod" })), s("cartella", json!({ "folder": "Clienti" })), s("mia", chosen.clone()), s("altrove", chosen.clone()), s("solo", json!({ "agent": "none" }))])).unwrap();
         let mut away = bad.clone();
         away["host"] = "altro".into();
@@ -973,7 +973,7 @@ mod tests {
             import(d, &f).unwrap();
             let all = load(d, "sessions").unwrap().unwrap();
             let get = |id: &str| all.as_array().unwrap().iter().find(|x| x["id"] == id).unwrap().clone();
-            let off = |x: &Value| ["agentForward", "x11", "legacy", "shareClipboard"].iter().all(|k| x[*k] == false) && x["viewer"] == "";
+            let off = |x: &Value| ["agentForward", "x11", "legacy", "shareClipboard", "sound"].iter().all(|k| x[*k] == false) && x["viewer"] == "";
             for (id, agent, env) in [("prod", "", "prod"), ("cartella", "", "prod"), ("altrove", "", "none"), ("solo", "none", "none"), ("nuova", "", "none")] {
                 let x = get(id);
                 assert!(off(&x), "{x}");

@@ -671,19 +671,20 @@ fn luoghi_di_soli_file() {
 #[test]
 fn desktop_remoti() {
     let (mut a, mut b, mut file) = pair(false, &["web"]);
-    a.add("pc", json!({ "protocol": "rdp", "port": 3389, "viewer": "system", "shareClipboard": true, "keyboard": "00000410" }));
+    a.add("pc", json!({ "protocol": "rdp", "port": 3389, "viewer": "system", "shareClipboard": true, "sound": true, "keyboard": "00000410" }));
     a.sync(&mut file, "");
     let kinds = |p: Plan| p.warnings.into_iter().map(|w| w.kind).collect::<Vec<_>>();
-    assert_eq!(kinds(b.auto(&file)), ["clipboard", "viewer"]);
+    assert_eq!(kinds(b.auto(&file)), ["clipboard", "sound", "viewer"]);
     b.sync(&mut file, "");
     assert_eq!(b.one("pc")["keyboard"], "00000410");
     // Già accettati; su un altro server la domanda torna, togliendoli no.
     a.edit("sessions", "pc", "host", json!("altro.lan"));
     a.sync(&mut file, "");
-    assert_eq!(kinds(b.auto(&file)), ["moved", "clipboard", "viewer"]);
+    assert_eq!(kinds(b.auto(&file)), ["moved", "clipboard", "sound", "viewer"]);
     b.sync(&mut file, "");
     a.edit("sessions", "pc", "viewer", json!(""));
     a.edit("sessions", "pc", "shareClipboard", json!(false));
+    a.edit("sessions", "pc", "sound", json!(false));
     a.sync(&mut file, "");
     assert_eq!(b.auto(&file).state, "done");
 }

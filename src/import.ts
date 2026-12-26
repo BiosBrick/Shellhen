@@ -53,7 +53,7 @@ export const FIELDS: Record<string, string> = {
   name: tr("Nome"), host: tr("Indirizzo"), port: tr("Porta"), user: tr("Nome utente"), auth: tr("Accesso"), keyPath: tr("Chiave privata"), jump: tr("Passa da (jump host)"),
   identity: tr("Identità"), certificate: tr("Certificato"), agent: tr("Chiave dell'agent"), agentKey: tr("Chiave dell'agent"), proxy: "Proxy", tunnels: tr("Tunnel"), notes: tr("Note"), tags: tr("Etichette"), env: tr("Ambiente"), startCommand: tr("Comando iniziale"),
   folder: tr("Cartella"), protocol: tr("Tipo"), tls: tr("Connessione protetta"), base: tr("Cartella di partenza"), region: tr("Regione"),
-  viewer: tr("Dove si apre"), keyboard: tr("Tastiera"), shareClipboard: tr("Condividi gli appunti"),
+  viewer: tr("Dove si apre"), keyboard: tr("Tastiera"), shareClipboard: tr("Condividi gli appunti"), sound: tr("Fai sentire qui il suono del server"),
 };
 const where = (p: Problem) => [p.file, p.line && tr`riga ${p.line}`, p.name].filter(Boolean).join(", ");
 

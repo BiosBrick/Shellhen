@@ -38,7 +38,7 @@ This page says what Shellhen tries to protect you from, where the borders are an
 - The fingerprint of every server is checked against `known_hosts`, the same file OpenSSH uses. If it has changed the connection stops before sign-in, and an automatic reconnection cannot accept it.
 - With S3, WebDAV and FTP the certificate is checked against the authorities this computer trusts. If an FTP server does not offer TLS the password is not sent, unless you chose the connection in the clear. Your yes to a connection in the clear is for that server reached that way: with another jump host or proxy Shellhen asks again.
 - A Remote Desktop is recognized by its certificate: the first time you confirm it, then it is remembered in a list kept by Shellhen. If it changes, the connection stops before sending the password.
-- In a Remote Desktop tab the clipboard passes only when you press a button, one text at a time. Folders, printers and microphone of this computer are never shared.
+- In a Remote Desktop tab the clipboard passes only when you press a button, one text at a time. The sound of the server plays only if you turn it on. Folders, printers and microphone of this computer are never shared.
 - Old encryption methods are off. You turn them on, one connection at a time.
 - With a security key the secret part stays in the device. The server gets a signature only after your touch, if the key asks for it, and the PIN to sign in is asked by the agent. Only when Shellhen creates such a key does the PIN go through it: it hands PIN and passphrase to `ssh-keygen` through a private channel, never in its arguments or in a file, and does not keep them.
 - The server cannot use your keys through ssh-agent or open graphical windows here, unless you turn these features on.
@@ -64,15 +64,15 @@ This page says what Shellhen tries to protect you from, where the borders are an
 
 - Passwords in the files of other programs are not read.
 - A connection that comes from a file does not take the identities of this computer. If you import everything, it keeps them only where you already used them for the same server. If the file points one of your connections to another server, or makes it go through another jump host or proxy, its saved password is removed.
-- An imported file does not turn on old methods, a shared clipboard or an external program for Remote Desktops. Agent forwarding and X11 windows are shown in the list before you import a connection; **Import everything** does not turn them on and does not take one of your connections out of production.
+- An imported file does not turn on old methods, a shared clipboard, sound or an external program for Remote Desktops. Agent forwarding and X11 windows are shown in the list before you import a connection; **Import everything** does not turn them on and does not take one of your connections out of production.
 - A saved password is for the server, and the way to reach it, it was saved with. If `~/.ssh/config` points a linked connection elsewhere, or you go back to an earlier version with another address, it is removed. A tab opened before the change does not receive the new one.
 - An imported S3, WebDAV or FTP connection always uses TLS: only you can choose the one in the clear.
 - An imported file does not turn on the command history or the automatic logs, does not turn off file versions, and does not change how long they are kept. This also holds for what you chose for a single connection. It does not let a server write to the clipboard and does not remove the question before pasting.
 - An imported tunnel does not start on its own with the app: it opens when you use its connection.
 - A proxy command, which runs on this computer, starts only after you have read it in full and approved it.
 - An imported recipe runs only after you have read it.
-- The file with the same data for several computers is encrypted with your passphrase, which stays with the saved passwords. Passwords and secret keys go into it only if you choose so, and which item to use from a password manager never does. Whatever comes from another computer and can run commands, move a server, change the way to reach it, connect in the clear, share the clipboard or lower a check waits for your yes.
-- From the team catalog only where the servers are is taken. Commands, keys, tunnels, agent forwarding, old methods, shared clipboards and connections in the clear are ignored, and every update is shown first.
+- The file with the same data for several computers is encrypted with your passphrase, which stays with the saved passwords. Passwords and secret keys go into it only if you choose so, and which item to use from a password manager never does. Whatever comes from another computer and can run commands, move a server, change the way to reach it, connect in the clear, share the clipboard, play sound or lower a check waits for your yes.
+- From the team catalog only where the servers are is taken. Commands, keys, tunnels, agent forwarding, old methods, shared clipboards, sound and connections in the clear are ignored, and every update is shown first.
 - If you choose a command as the source of the catalog, it runs on this computer only after you confirm it and when you check.
 - `ssh://` and `sftp://` links are off. If you turn them on they can carry only an address, and Shellhen always asks before connecting.
 

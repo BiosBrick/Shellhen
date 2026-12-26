@@ -261,6 +261,7 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
     const viewer = segs<Session["viewer"]>(tr("Dove si apre"), [["", tr("In una scheda"), "screen"], ["system", tr("Programma del sistema"), "gear"]], s.viewer ?? "");
     const keyboard = pickOne([["", tr("Quella di questo computer, consigliata")], ...LAYOUTS.map(([id, text]) => [id, text] as [string, string]), ...(s.keyboard && !LAYOUTS.some(([id]) => id === s.keyboard) ? [[s.keyboard, s.keyboard] as [string, string]] : [])], s.keyboard ?? "");
     const share = toggle(tr("Condividi gli appunti"), tr("Ciò che copi qui si legge anche sul server, e viceversa, finché il programma resta aperto."), !!s.shareClipboard);
+    const sound = toggle(tr("Fai sentire qui il suono del server"), tr("Vale per la scheda, dalla prossima apertura. Lì c'è un pulsante per toglierlo."), !!s.sound);
     const varLines = () => envVars.value.split("\n").map((l) => l.trim()).filter(Boolean);
 
     const tlsOf = (): Session["tls"] => (!PLACES.includes(kind.value) || (safe.value === "implicit" && kind.value !== "ftp") ? "" : safe.value as Session["tls"]);
@@ -282,7 +283,7 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
         proxy: tidyProxy({ kind: via.value as Proxy["kind"], host: viaHost.value, port: +viaPort.value, user: viaUser.value, command: viaCommand.value }),
         legacy: type === "ssh" && old.input.checked,
         scheme: scheme.value, termType: termType.value.trim(), envVars: varLines(), versions: versions.input.checked ? "" : "off", keep: stay.input.checked,
-        viewer: viewer.value, keyboard: keyboard.value, shareClipboard: share.input.checked,
+        viewer: viewer.value, keyboard: keyboard.value, shareClipboard: share.input.checked, sound: sound.input.checked,
       };
     };
 
@@ -336,7 +337,7 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
       field(tr("Controllo di flusso"), flow, tr("Quasi tutti i dispositivi usano 8 bit, nessuna parità, 1 stop e nessun controllo: cambiali solo se lo dice il manuale.")),
       field(tr("Pausa tra le righe incollate"), delay, tr("Per i dispositivi lenti che perdono pezzi quando incolli una configurazione.")));
 
-    const fViewer = h("div", { className: "field" }, h("span", {}, tr("Dove si apre")), viewer.el, h("small", {}, tr("Il programma del sistema serve se la scheda non basta, per esempio per l'audio o per accessi particolari.")));
+    const fViewer = h("div", { className: "field" }, h("span", {}, tr("Dove si apre")), viewer.el, h("small", {}, tr("Il programma del sistema serve se la scheda non basta, per esempio per il microfono o per accessi particolari.")));
     const fKeyboard = field(tr("Tastiera"), keyboard, tr("Scegline una solo se sul server qualche tasto non scrive ciò che ti aspetti: dev'essere la stessa impostata lì."));
 
     const pages: [IconName, string, HTMLElement][] = [
@@ -345,7 +346,7 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
       ["star", tr("Catalogo"), h("section", {}, field(tr("Cartella"), folder, tr("Usa / per creare sottocartelle")), known,
         h("div", { className: "field" }, h("span", {}, tr("Ambiente")), env.el, h("small", {}, tr("In Produzione l'app chiede conferma prima delle operazioni rischiose."))),
         h("div", { className: "field" }, h("span", {}, tr("Etichette")), tags.el), favorite.el, field(tr("Note"), notes))],
-      ["gear", tr("Avanzate"), h("section", {}, fViewer, fKeyboard, share.el, stay.el, fOpen, fCommand, fJump, fVia, fViaNet, fViaCommand, fKeep, fScheme, fTerm, fVars, fLog, fHistory, versions.el, x11.el, x11Try, agent.el, old.el, fLine)],
+      ["gear", tr("Avanzate"), h("section", {}, fViewer, fKeyboard, sound.el, share.el, stay.el, fOpen, fCommand, fJump, fVia, fViaNet, fViaCommand, fKeep, fScheme, fTerm, fVars, fLog, fHistory, versions.el, x11.el, x11Try, agent.el, old.el, fLine)],
     ];
     const tabs = pages.map(([i, text], n) => h("button", { type: "button", role: "tab", onclick: () => go(n) }, icon(i), text));
     const go = (n: number) => {
@@ -412,6 +413,7 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
       noAccess.hidden = ssh || store || desktop;
       show(fViewer, type === "rdp");
       show(fKeyboard, type === "rdp" && !viewer.value);
+      show(sound.el, type === "rdp" && !viewer.value);
       show(share.el, type === "rdp" && viewer.value === "system");
       authNote.textContent = AUTH[auth.value];
       show(fOpen, ssh);

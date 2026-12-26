@@ -46,6 +46,7 @@ export function warnText({ name, kind, text }: Warn): string {
     case "legacy": return tr`${at}: accetta metodi di cifratura vecchi`;
     case "plain": return tr`${at}: si collega senza protezione, e tutto viaggia leggibile`;
     case "clipboard": return tr`${at}: il server potrà leggere gli appunti di questo computer, e scriverli`;
+    case "sound": return tr`${at}: il suono del server si sentirà qui`;
     case "viewer": return tr`${at}: si apre con il programma del sistema, non in una scheda`;
     case "socket": return tr`${at}: usa le chiavi di un altro agent, ${text}`;
     case "moved": return tr`${at}: ora porta a ${text}. La password salvata qui per il server di prima si toglie`;

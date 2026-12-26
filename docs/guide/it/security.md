@@ -38,7 +38,7 @@ Questa pagina dice da che cosa Shellhen cerca di proteggerti, dove sono i confin
 - L'impronta di ogni server si controlla con `known_hosts`, lo stesso file di OpenSSH. Se è cambiata la connessione si ferma prima dell'accesso, e una riconnessione automatica non può accettarla.
 - Con S3, WebDAV e FTP il certificato si controlla con le autorità di cui si fida questo computer. Se un server FTP non offre TLS la password non parte, a meno che tu non abbia scelto la connessione in chiaro. Il tuo sì a una connessione in chiaro vale per quel server raggiunto in quel modo: con un altro jump host o proxy Shellhen lo chiede di nuovo.
 - Un Desktop remoto si riconosce dal suo certificato: la prima volta lo confermi tu, poi viene ricordato in un elenco di Shellhen. Se cambia, la connessione si ferma prima di mandare la password.
-- In una scheda di Desktop remoto gli appunti passano solo quando premi un pulsante, un testo alla volta. Cartelle, stampanti e microfono di questo computer non sono mai condivisi.
+- In una scheda di Desktop remoto gli appunti passano solo quando premi un pulsante, un testo alla volta. Il suono del server si sente solo se lo accendi. Cartelle, stampanti e microfono di questo computer non sono mai condivisi.
 - I metodi di cifratura vecchi sono spenti. Li accendi tu, per una connessione alla volta.
 - Con un dispositivo di sicurezza la parte segreta resta nel dispositivo. Il server riceve una firma solo dopo il tuo tocco, se la chiave lo chiede, e il PIN per entrare lo chiede l'agent. Passa da Shellhen solo quando crea una di queste chiavi: consegna PIN e passphrase a `ssh-keygen` per un canale privato, mai negli argomenti o in un file, e non li conserva.
 - Il server non può usare le tue chiavi con ssh-agent né aprire finestre grafiche qui, se non accendi queste funzioni.
@@ -64,15 +64,15 @@ Questa pagina dice da che cosa Shellhen cerca di proteggerti, dove sono i confin
 
 - Le password nei file di altri programmi non vengono lette.
 - Una connessione che arriva da un file non prende le identità di questo computer. Se importi tutto, le tiene solo dove le usavi già per lo stesso server. Se il file porta una tua connessione su un altro server, o la fa passare da un altro jump host o proxy, la sua password salvata viene tolta.
-- Un file importato non accende i metodi vecchi, gli appunti condivisi o un programma esterno per i Desktop remoti. L'inoltro dell'agent e le finestre X11 si vedono nell'elenco prima di importare una connessione; **Importa tutto** non li accende e non toglie una tua connessione dalla produzione.
+- Un file importato non accende i metodi vecchi, gli appunti condivisi, il suono o un programma esterno per i Desktop remoti. L'inoltro dell'agent e le finestre X11 si vedono nell'elenco prima di importare una connessione; **Importa tutto** non li accende e non toglie una tua connessione dalla produzione.
 - La password salvata vale per il server, e per la strada, con cui l'hai salvata. Se `~/.ssh/config` porta altrove una connessione collegata, o torni a una versione precedente con un altro indirizzo, viene tolta. Una scheda aperta prima del cambio non riceve quella nuova.
 - Una connessione S3, WebDAV o FTP importata usa sempre TLS: quella in chiaro la puoi scegliere solo tu.
 - Un file importato non accende la cronologia dei comandi o i registri automatici, non spegne le versioni dei file e non cambia per quanto tempo si conservano. Vale anche per ciò che hai scelto per una sola connessione. Non dà a un server il permesso di scrivere negli appunti e non toglie la conferma prima di incollare.
 - Un tunnel importato non parte da solo con l'app: si apre quando usi la sua connessione.
 - Un comando per il proxy, che gira su questo computer, parte solo dopo che l'hai letto per intero e approvato.
 - Una ricetta importata si esegue solo dopo averla letta.
-- Il file con gli stessi dati per più computer è cifrato con la tua passphrase, che resta con le password salvate. Le password e le chiavi segrete ci entrano solo se lo scegli, e quale voce usare di un gestore di password non ci entra mai. Ciò che arriva da un altro computer e può eseguire comandi, spostare un server, cambiare la strada per raggiungerlo, collegarsi in chiaro, condividere gli appunti o abbassare un controllo aspetta il tuo sì.
-- Dal catalogo della squadra si prende solo dove sono i server. Comandi, chiavi, tunnel, inoltro dell'agent, metodi vecchi, appunti condivisi e connessioni in chiaro si ignorano, e ogni aggiornamento si mostra prima.
+- Il file con gli stessi dati per più computer è cifrato con la tua passphrase, che resta con le password salvate. Le password e le chiavi segrete ci entrano solo se lo scegli, e quale voce usare di un gestore di password non ci entra mai. Ciò che arriva da un altro computer e può eseguire comandi, spostare un server, cambiare la strada per raggiungerlo, collegarsi in chiaro, condividere gli appunti, far sentire il suono o abbassare un controllo aspetta il tuo sì.
+- Dal catalogo della squadra si prende solo dove sono i server. Comandi, chiavi, tunnel, inoltro dell'agent, metodi vecchi, appunti condivisi, suono e connessioni in chiaro si ignorano, e ogni aggiornamento si mostra prima.
 - Se scegli un comando come sorgente del catalogo, parte su questo computer solo dopo la tua conferma e quando controlli tu.
 - I collegamenti `ssh://` e `sftp://` sono spenti. Se li accendi possono portare solo un indirizzo, e Shellhen chiede sempre prima di connettersi.
 

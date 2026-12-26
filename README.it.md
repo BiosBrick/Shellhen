@@ -267,7 +267,7 @@ src-tauri/src/     Motore in Rust
   gate.rs          Agenti AI: canale locale per il solo utente
   mcp.rs           Agenti AI: il connettore shellhen mcp
   net.rs           Telnet, VNC e il client RDP del sistema
-  rdp.rs           Desktop remoto in una scheda: certificato, accesso, schermo
+  rdp.rs           Desktop remoto in una scheda: certificato, accesso, schermo, suono
   serial.rs        porta seriale: linea, segnali, nomi dei dispositivi
   x11.rs           finestre grafiche dei server: controllo di accesso, server X, finestra di prova
   modem.rs         invio di file con XMODEM, YMODEM e ZMODEM

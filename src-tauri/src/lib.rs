@@ -978,6 +978,7 @@ async fn rdp_connect(handle: AppHandle, app: State<'_, App>, conn_id: String, id
         }),
         size,
         layout,
+        sound: session.sound,
         trusted: store::dir()?.join("places.json"),
         ask: asker(handle, conn_id),
         dial: Arc::new(move || {
@@ -991,6 +992,7 @@ async fn rdp_connect(handle: AppHandle, app: State<'_, App>, conn_id: String, id
         let _ = on_output.send(match o {
             rdp::Out::Frame(v) => raw(1, v),
             rdp::Out::Pointer(v) => raw(2, v),
+            rdp::Out::Sound(v) => raw(3, v),
             rdp::Out::Size(w, h) => json(serde_json::json!({ "size": [w, h] })),
             rdp::Out::Ready(unicode) => json(serde_json::json!({ "ready": unicode })),
             rdp::Out::Cursor(c) => json(serde_json::json!({ "cursor": c })),

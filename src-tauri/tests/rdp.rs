@@ -16,9 +16,15 @@ use ironrdp::cliprdr::pdu::{
 };
 use ironrdp::connector::DesktopSize;
 use ironrdp::displaycontrol::pdu::DisplayControlMonitorLayout;
+use ironrdp::core::impl_as_any;
+use ironrdp::pdu::PduResult;
+use ironrdp::rdpdr::pdu::efs;
+use ironrdp::rdpdr::server::RdpdrServerBackend;
+use ironrdp::rdpsnd::pdu::{AudioFormat, WaveFormat};
+use ironrdp::rdpsnd::server::{NegotiatedFormat, RdpsndError, RdpsndServerHandler, RdpsndServerMessage};
 use ironrdp_server::{
     BitmapUpdate, CliprdrServerFactory, Credentials, DisplayContext, DisplayUpdate, KeyboardEvent, MouseEvent, PixelFormat, RGBAPointer, RdpServer,
-    RdpServerDisplay, RdpServerDisplayUpdates, RdpServerInputHandler, ServerEvent, ServerEventSender, ServerResult,
+    RdpdrServerFactory, SoundServerFactory, RdpServerDisplay, RdpServerDisplayUpdates, RdpServerInputHandler, ServerEvent, ServerEventSender, ServerResult,
 };
 use shellhen_lib::rdp::{self, Cmd, Desk, Event, Out, Setup};
 use shellhen_lib::ssh::{connect, Answer, Ask, Conn, Env, Hop, Mode};
@@ -164,11 +170,119 @@ impl ServerEventSender for Board {
 
 impl CliprdrServerFactory for Board {}
 
+type Line = Arc<Mutex<Option<UnboundedSender<ServerEvent>>>>;
+
+/// Gli altoparlanti del server: racconta il formato scelto e quante onde sono state confermate.
+#[derive(Clone)]
+struct Band {
+    seen: Seen,
+    tx: Line,
+    formats: Vec<AudioFormat>,
+}
+
+fn format(format: WaveFormat, n_channels: u16, n_samples_per_sec: u32, bits_per_sample: u16) -> AudioFormat {
+    let n_block_align = n_channels * bits_per_sample / 8;
+    AudioFormat { format, n_channels, n_samples_per_sec, n_avg_bytes_per_sec: n_samples_per_sec * n_block_align as u32, n_block_align, bits_per_sample, data: None }
+}
+
+impl Band {
+    fn play(&self, wave: &[u8]) {
+        self.tx.lock().unwrap().as_ref().unwrap().send(ServerEvent::Rdpsnd(RdpsndServerMessage::Wave(wave.to_vec(), 0))).unwrap();
+    }
+}
+
+impl std::fmt::Debug for Band {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Band")
+    }
+}
+
+impl RdpsndServerHandler for Band {
+    fn get_formats(&self) -> &[AudioFormat] {
+        &self.formats
+    }
+    fn choose_format<'a>(&mut self, common: &'a [NegotiatedFormat]) -> Option<&'a NegotiatedFormat> {
+        assert_eq!(common.len(), 1);
+        common.first()
+    }
+    fn start(&mut self, n: &NegotiatedFormat) -> Result<(), Box<dyn RdpsndError>> {
+        let f = n.format();
+        self.seen.add(format!("suona {}x{} a {} bit", f.n_samples_per_sec, f.n_channels, f.bits_per_sample));
+        Ok(())
+    }
+    fn stop(&mut self) {}
+    fn wave_confirm(&mut self, _: u8, _: u16) {
+        self.seen.add("onda arrivata".into());
+    }
+}
+
+impl SoundServerFactory for Band {
+    fn build_backend(&self) -> Box<dyn RdpsndServerHandler> {
+        Box::new(self.clone())
+    }
+}
+
+impl ServerEventSender for Band {
+    fn set_sender(&mut self, tx: UnboundedSender<ServerEvent>) {
+        *self.tx.lock().unwrap() = Some(tx);
+    }
+}
+
+/// Le cartelle e gli altri dispositivi che il client offre al server.
+#[derive(Debug)]
+struct Shelf(Seen);
+
+impl std::fmt::Debug for Seen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Seen")
+    }
+}
+
+impl_as_any!(Shelf);
+
+macro_rules! unused {
+    ($($name:ident: $kind:ident),* $(,)?) => { $(fn $name(&mut self, _: &efs::$kind) -> PduResult<()> { Ok(()) })* };
+}
+
+impl RdpdrServerBackend for Shelf {
+    fn on_device_announce(&mut self, all: &[efs::DeviceAnnounceHeader]) -> Vec<(u32, bool)> {
+        self.0.add(format!("dispositivi {}", all.len()));
+        all.iter().map(|d| (d.device_id(), true)).collect()
+    }
+    fn on_device_remove(&mut self, _: &[u32]) {}
+    fn on_client_name(&mut self, name: &str) {
+        self.0.add(format!("si chiama {name:?}"));
+    }
+    unused! {
+        on_create_complete: DeviceCreateResponse, on_close_complete: DeviceCloseResponse, on_read_complete: DeviceReadResponse, on_write_complete: DeviceWriteResponse,
+        on_flush_buffers_complete: DeviceFlushBuffersResponse, on_device_control_complete: DeviceControlResponse,
+        on_query_information_complete: ClientDriveQueryInformationResponse, on_set_information_complete: ClientDriveSetInformationResponse,
+        on_query_directory_complete: ClientDriveQueryDirectoryResponse, on_notify_change_directory_complete: ClientDriveNotifyChangeDirectoryResponse,
+        on_query_volume_information_complete: ClientDriveQueryVolumeInformationResponse, on_lock_control_complete: ClientDriveLockControlResponse,
+        on_query_security_complete: ClientDriveQuerySecurityResponse, on_set_security_complete: ClientDriveSetSecurityResponse,
+    }
+}
+
+struct Shelves(Seen);
+
+impl RdpdrServerFactory for Shelves {
+    fn build_backend(&self) -> Box<dyn RdpdrServerBackend> {
+        Box::new(Shelf(self.0.clone()))
+    }
+}
+
+impl ServerEventSender for Shelves {
+    fn set_sender(&mut self, _: UnboundedSender<ServerEvent>) {}
+}
+
 struct Server {
     port: u16,
     seen: Seen,
     draw: UnboundedSender<DisplayUpdate>,
     board: Board,
+    band: Band,
+    /// La persona ha acceso il suono.
+    sound: bool,
     dir: tempfile::TempDir,
     /// Jump host da cui passare.
     via: Option<Arc<Conn>>,
@@ -204,9 +318,12 @@ async fn server_with(dir: tempfile::TempDir, config: Arc<ServerConfig>, public: 
     let seen = Seen::default();
     let (draw, screen) = unbounded_channel();
     let board = Board { seen: seen.clone(), tx: Arc::default(), mute: Arc::default() };
+    // In mezzo a ciò che non si sa leggere, un formato buono.
+    let formats = vec![format(WaveFormat::ADPCM, 2, 44100, 4), format(WaveFormat::PCM, 2, 48000, 8), format(WaveFormat::PCM, 1, 22050, 16), format(WaveFormat::PCM, 2, 44100, 16)];
+    let band = Band { seen: seen.clone(), tx: Arc::default(), formats };
     let (stop, stopped) = tokio::sync::oneshot::channel();
     let (found, port) = tokio::sync::oneshot::channel();
-    let (s, d, b) = (seen.clone(), draw.clone(), board.clone());
+    let (s, d, b, m) = (seen.clone(), draw.clone(), board.clone(), band.clone());
     // Il server non si può spostare tra i fili: ne ha uno suo.
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
@@ -218,7 +335,7 @@ async fn server_with(dir: tempfile::TempDir, config: Arc<ServerConfig>, public: 
             let acceptor = tokio_rustls::TlsAcceptor::from(config);
             let builder = if nla { builder.with_hybrid(acceptor, public) } else { builder.with_tls(acceptor) };
             let display = Display { size: Arc::new(Mutex::new(DesktopSize { width: size.0, height: size.1 })), screen: Arc::new(tokio::sync::Mutex::new(screen)), draw: d, seen: s.clone() };
-            let mut server = builder.with_input_handler(Input(s.clone())).with_display_handler(display).with_cliprdr_factory(Some(Box::new(b))).build();
+            let mut server = builder.with_input_handler(Input(s.clone())).with_display_handler(display).with_cliprdr_factory(Some(Box::new(b))).with_sound_factory(Some(Box::new(m))).with_rdpdr_factory(Some(Box::new(Shelves(s.clone())))).build();
             server.set_credentials(Some(Credentials { username: "anna".into(), password: "giusta".into(), domain: None }));
             tokio::select! {
                 _ = stopped => {}
@@ -233,7 +350,7 @@ async fn server_with(dir: tempfile::TempDir, config: Arc<ServerConfig>, public: 
             }
         });
     });
-    Server { port: port.await.unwrap(), seen, draw, board, dir, via: None, _stop: stop }
+    Server { port: port.await.unwrap(), seen, draw, board, band, sound: false, dir, via: None, _stop: stop }
 }
 
 struct Page {
@@ -278,6 +395,7 @@ impl Server {
             })),
             size: (801, 600),
             layout: 0x410,
+            sound: self.sound,
             trusted: self.dir.path().join("places.json"),
             ask: Arc::new(move |ask| {
                 log.lock().unwrap().push(ask);
@@ -545,6 +663,100 @@ async fn schermo_enorme_e_pagina_lenta() {
     assert_eq!(frames.len(), 2);
     p.desk.send(Cmd::Shown);
     p.until(|p, _| p.at(63, 63) == [199, 199, 199, 255]).await;
+}
+
+/// Un'onda da dieci millesimi di secondo, 44100 Hz e due canali, diversa per ogni `n`.
+fn wave(n: usize) -> Vec<u8> {
+    (0..441).flat_map(|i| { let v = (n * 441 + i) as i16; [v, !v] }).flat_map(i16::to_le_bytes).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn il_suono_arriva_intero_e_senza_offrire_cartelle() {
+    let mut s = server(true, (640, 480)).await;
+    s.sound = true;
+    let mut p = s.open(Some("giusta"), &[YES]);
+    p.ready().await;
+    s.seen.wait("suona 44100x2 a 16 bit").await;
+    // Il canale dei dispositivi c'è, con un nome che non dice niente, ed è vuoto.
+    s.seen.wait("si chiama \"shellhen\"").await;
+    s.seen.wait("dispositivi 0").await;
+
+    let mut got = vec![];
+    for n in 0..100 {
+        s.band.play(&wave(n));
+        let Out::Sound(v) = p.until(|_, o| matches!(o, Out::Sound(_))).await else { unreachable!() };
+        assert_eq!(v[..6], [0x44, 0xac, 0, 0, 2, 0]);
+        got.extend_from_slice(&v[6..]);
+        p.desk.send(Cmd::Heard);
+    }
+    assert!(got == (0..100).flat_map(wave).collect::<Vec<_>>());
+
+    // Muto: al server si risponde lo stesso, alla pagina non arriva niente.
+    let heard = || s.seen.all().iter().filter(|x| *x == "onda arrivata").count();
+    p.desk.send(Cmd::Mute(true));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let before = heard();
+    s.band.play(&wave(7));
+    for _ in 0..100 {
+        if heard() > before { break }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(heard() > before);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    while let Ok(o) = p.out.try_recv() {
+        assert!(!matches!(o, Out::Sound(_)));
+    }
+    p.desk.send(Cmd::Mute(false));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    s.band.play(&wave(8));
+    p.until(|_, o| matches!(o, Out::Sound(v) if v[6..] == wave(8))).await;
+    assert!(!s.seen.all().iter().any(|x| x.starts_with("dispositivi") && x != "dispositivi 0"));
+}
+
+/// Una pagina ferma non riempie la memoria: quando torna sente l'ultimo mezzo secondo, non tutto l'arretrato.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn suono_con_la_pagina_ferma() {
+    let mut s = server(true, (640, 480)).await;
+    s.sound = true;
+    let mut p = s.open(Some("giusta"), &[YES]);
+    p.ready().await;
+    s.seen.wait("suona").await;
+    // Il server di prova scarta ciò che non parte subito: un'onda alla volta, aspettando la conferma.
+    let heard = || s.seen.all().iter().filter(|x| *x == "onda arrivata").count();
+    for n in 0..200 {
+        s.band.play(&wave(n));
+        for _ in 0..1000 {
+            if heard() > n { break }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        assert_eq!(heard(), n + 1);
+    }
+    let mut sent = 0;
+    while let Ok(o) = p.out.try_recv() {
+        sent += usize::from(matches!(o, Out::Sound(_)));
+    }
+    assert_eq!(sent, 4);
+    p.desk.send(Cmd::Heard);
+    let Out::Sound(v) = p.until(|_, o| matches!(o, Out::Sound(_))).await else { unreachable!() };
+    assert!(v[6..] == (150..200).flat_map(wave).collect::<Vec<_>>());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn da_spento_il_suono_non_si_chiede() {
+    let s = server(true, (640, 480)).await;
+    let mut p = s.open(Some("giusta"), &[YES]);
+    p.ready().await;
+    s.seen.wait("offre []").await;
+    for n in 0..20 {
+        s.band.play(&wave(n));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    while let Ok(o) = p.out.try_recv() {
+        assert!(!matches!(o, Out::Sound(_)));
+    }
+    let all = s.seen.all();
+    assert!(!all.iter().any(|x| ["suona", "onda", "si chiama", "dispositivi"].iter().any(|k| x.starts_with(k))), "{all:?}");
 }
 
 /// Un server che cambia freccia di continuo non riempie la memoria: come per i disegni conta l'ultima.

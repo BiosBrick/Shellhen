@@ -249,15 +249,15 @@ fn luoghi_di_soli_file() {
 #[test]
 fn desktop_remoti() {
     let (mut s, mut all) = (src("file", "/x/a.json"), vec![]);
-    let data = |host: &str| serde_json::to_vec(&json!([{ "id": "1", "name": "pc", "protocol": "rdp", "host": host, "port": 3389, "viewer": "system", "shareClipboard": true }])).unwrap();
+    let data = |host: &str| serde_json::to_vec(&json!([{ "id": "1", "name": "pc", "protocol": "rdp", "host": host, "port": 3389, "viewer": "system", "shareClipboard": true, "sound": true }])).unwrap();
     go(&mut s, &mut all, &data("h"));
-    assert!(at(&mut all, "pc").viewer.is_empty() && !at(&mut all, "pc").share_clipboard);
+    assert!(at(&mut all, "pc").viewer.is_empty() && !at(&mut all, "pc").share_clipboard && !at(&mut all, "pc").sound);
     // Scelti qui restano, ma gli appunti erano per quel server.
-    (at(&mut all, "pc").viewer, at(&mut all, "pc").share_clipboard) = ("system".into(), true);
+    (at(&mut all, "pc").viewer, at(&mut all, "pc").share_clipboard, at(&mut all, "pc").sound) = ("system".into(), true, true);
     go(&mut s, &mut all, &data("h"));
-    assert!(at(&mut all, "pc").share_clipboard);
+    assert!(at(&mut all, "pc").share_clipboard && at(&mut all, "pc").sound);
     go(&mut s, &mut all, &data("altro"));
-    assert!(at(&mut all, "pc").viewer == "system" && !at(&mut all, "pc").share_clipboard);
+    assert!(at(&mut all, "pc").viewer == "system" && !at(&mut all, "pc").share_clipboard && !at(&mut all, "pc").sound);
 }
 
 #[test]

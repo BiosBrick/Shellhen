@@ -267,7 +267,7 @@ src-tauri/src/     Rust engine
   gate.rs          AI agents: local channel for the same user only
   mcp.rs           AI agents: the shellhen mcp connector
   net.rs           Telnet, VNC and the system RDP client
-  rdp.rs           Remote desktop in a tab: certificate, sign-in, screen
+  rdp.rs           Remote desktop in a tab: certificate, sign-in, screen, sound
   serial.rs        serial port: line settings, signals, device names
   x11.rs           graphical windows from servers: access check, X server, test window
   modem.rs         file sending with XMODEM, YMODEM and ZMODEM
