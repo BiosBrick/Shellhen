@@ -6,7 +6,7 @@ import type { ITheme } from "@xterm/xterm";
 import { bytes, explain, isMac } from "./api";
 import { exportAll, importAll, KINDS, openVersions } from "./backup";
 import { flushDiary } from "./remember";
-import { ai, deleteModel, downloadModel, pace, pauseModel, speed, unfit } from "./ai";
+import { ai, deleteModel, downloadModel, measured, pace, pauseModel, speed, unfit } from "./ai";
 import { colorTools } from "./colors";
 import { shortcutList } from "./keyboard";
 import { wordList } from "./words";
@@ -360,6 +360,7 @@ function page(): View {
     };
     const [state, note, ...buttons]: [string, string, ...(HTMLElement | false)[]] =
       phase === "unsupported" ? [tr("Non disponibile su questo computer"), unfit()]
+      : phase === "absent" && !measured() ? [tr("Da scaricare"), tr("Provo la velocità di questo computer…")]
       : phase === "absent" ? [tr("Da scaricare"), [tr`${bytes(total)}, una volta sola. Consigliati 16 GB di memoria, minimo 8.`, pace()].filter(Boolean).join(" "), act(tr("Scarica il modello"), downloadModel, "primary")]
       : phase === "loading" ? [tr("Scaricamento in corso"), [amount, speed > 0 && `${bytes(speed)}/s`, left > 0 && (left < 90 ? tr("meno di due minuti") : tr`circa ${Math.round(left / 60)} minuti`)].filter(Boolean).join(", "), act(tr("Pausa"), pauseModel)]
       : phase === "paused" ? [tr("In pausa"), amount, act(tr("Elimina"), drop), act(tr("Riprendi"), downloadModel, "primary")]

@@ -79,6 +79,7 @@ This page says what Shellhen tries to protect you from, where the borders are an
 ## The AI model
 
 - It is optional, runs on this computer, opens no network ports and stops when the app closes, even suddenly.
+- Before offering the download, the app tests the speed of this computer for half a second. The result does not leave it.
 - It is downloaded when you ask, from a fixed address, and the file is compared with a fingerprint written in the program.
 - It reads commands and the servers' answers, so an answer can influence the explanations. The commands in the guide are always the recorded ones.
 - When it explains an error it gets the text with recognized secrets already covered, and it can suggest commands. Fixed rules discard some of them and warn about those that can change something. None runs on its own: they are written in the terminal if you ask, and pressing Enter is up to you.

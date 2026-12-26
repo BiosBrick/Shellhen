@@ -79,6 +79,7 @@ Questa pagina dice da che cosa Shellhen cerca di proteggerti, dove sono i confin
 ## Il modello AI
 
 - È facoltativo, gira su questo computer, non apre porte di rete e si ferma quando l'app si chiude, anche di colpo.
+- Prima di proporre lo scaricamento l'app prova la velocità di questo computer per mezzo secondo. Il risultato non esce da qui.
 - Si scarica quando lo chiedi, da un indirizzo fisso, e il file viene confrontato con un'impronta scritta nel programma.
 - Legge i comandi e le risposte dei server, quindi una risposta può influenzare le spiegazioni. I comandi della guida sono sempre quelli registrati.
 - Quando spiega un errore riceve il testo con i segreti riconosciuti già coperti, e può proporre comandi. Regole fisse ne scartano alcuni e avvisano su quelli che possono cambiare qualcosa. Nessuno parte da solo: vengono scritti nel terminale se lo chiedi, e l'Invio resta a te.

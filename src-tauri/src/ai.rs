@@ -26,6 +26,12 @@ const GPU: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 const LOAD: Duration = Duration::from_secs(if GPU { 60 } else { 240 });
 const ANSWER: Duration = Duration::from_secs(if GPU { 600 } else { 2400 });
 
+/// Dalla velocità di lettura ai secondi per una guida di dieci comandi. Su un Mac con M5 Pro, che legge
+/// 254 GB al secondo, ne servono circa 25 con la scheda grafica e 32 senza: qui sono raddoppiati, perché altrove
+/// la stima è solo un'idea e deve sbagliare per eccesso.
+const GUIDE_GPU: f64 = 12_600.0;
+const GUIDE_CPU: f64 = 16_400.0;
+
 /// Ciò che conta di questo computer per il modello.
 #[derive(Clone, Debug)]
 pub struct Machine {
@@ -62,6 +68,39 @@ impl Machine {
             _ => Ok(()),
         }
     }
+}
+
+/// Miliardi di byte al secondo che i processori leggono dalla memoria, con più fili insieme.
+/// Per scrivere una parola il motore rilegge quasi tutto il modello: è soprattutto questo a decidere la velocità.
+fn reading(threads: usize, time: Duration) -> f64 {
+    // Ogni filo ha 32 MB suoi: insieme non stanno nella memoria veloce del processore.
+    const LEN: usize = 32 << 17;
+    // Si prepara prima: così i fili partono insieme senza aspettarsi, e uno che non parte non blocca gli altri.
+    let data: Vec<u64> = (0..(LEN * threads) as u64).collect();
+    let one = |mine: &[u64]| {
+        let (from, mut turns) = (std::time::Instant::now(), 0);
+        while turns == 0 || from.elapsed() < time {
+            std::hint::black_box(std::hint::black_box(mine).iter().fold(0u64, |a, x| a.wrapping_add(*x)));
+            turns += 1;
+        }
+        (turns * LEN * 8) as f64 / from.elapsed().as_secs_f64() / 1e9
+    };
+    let one = &one;
+    std::thread::scope(|s| {
+        let all: Vec<_> = data.chunks(LEN).map(|mine| s.spawn(move || one(mine))).collect();
+        all.into_iter().map(|t| t.join().unwrap_or(0.0)).sum()
+    })
+}
+
+/// Dalla misura ai minuti per una guida di dieci comandi, per eccesso.
+fn minutes(reading: f64, gpu: bool) -> u32 {
+    (if gpu { GUIDE_GPU } else { GUIDE_CPU } / reading.max(0.1) / 60.0).ceil() as u32
+}
+
+/// Quanto ci vorrebbe qui, prima di scaricare 3 GB. Dura mezzo secondo e si fa una volta sola: blocca, va chiamata fuori da tokio.
+pub fn pace() -> u32 {
+    static ONCE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| minutes(reading(Machine::here().cores.clamp(1, 16), Duration::from_millis(500)), GPU))
 }
 
 fn able() -> bool {
@@ -504,6 +543,25 @@ mod tests {
         std::fs::write(dir.path().join(format!("{NAME}.part")), "x").unwrap();
         assert_eq!(see(&small, true).0, "paused");
         assert!(Machine::here().memory > 500_000_000, "{:?}", Machine::here());
+    }
+
+    #[test]
+    fn la_velocita_si_misura_e_diventa_una_stima_prudente() {
+        assert!(reading(2, Duration::from_millis(20)) > 0.0);
+        // Più lento vuol dire più minuti, e mai zero.
+        let see = |g| minutes(g, false);
+        assert!(see(10.0) > see(40.0) && see(40.0) > see(150.0) && see(1e9) == 1);
+        assert!(minutes(40.0, true) < see(40.0));
+        // Una misura andata male non diventa un computer velocissimo.
+        assert!(see(0.0) > 60);
+        // Una volta sola: la seconda risposta è già pronta.
+        let first = pace();
+        let from = std::time::Instant::now();
+        assert_eq!(pace(), first);
+        assert!(from.elapsed() < Duration::from_millis(50));
+        // Lo stato si rilegge più volte al secondo: non deve mai misurare.
+        let status = include_str!("ai.rs").split("pub fn status(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        assert!(!status.contains("pace") && !status.contains("reading"));
     }
 
     #[cfg(unix)]

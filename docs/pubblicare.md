@@ -37,6 +37,12 @@ Il catalogo principale di Homebrew chiede un'app firmata e autenticata da Apple.
 3. Su Arch provalo con `makepkg -si` e controlla che `makepkg --printsrcinfo` dia lo stesso contenuto di `.SRCINFO`.
 4. Pubblica i due file nel repository `shellhen-bin`.
 
+## Firma del motore AI su Mac
+
+Il motore è un programma a parte dentro l'app, e Apple chiede che sia firmato anche lui. `npm run motore` usa la stessa identità dell'app, quella che Tauri legge da `APPLE_SIGNING_IDENTITY`; se la variabile non c'è resta la firma ad hoc, come oggi. Se cambia l'identità il motore si firma di nuovo, senza ricompilarlo.
+
+Quando ci sarà un certificato, nella CI va messo nel portachiavi prima del passo `Motore AI`: Tauri lo importa da solo, ma più tardi. Con un certificato vero non è ancora stato provato.
+
 ## Ciò che non è preparato
 
 - **Repository apt e dnf.** Servono una chiave GPG del progetto e un posto dove tenere gli indici firmati, per esempio GitHub Pages. La chiave va creata da una persona e tenuta fuori dal repository: chi la possiede può aggiornare tutti i computer.

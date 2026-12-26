@@ -10,6 +10,7 @@
     "testi": "node scripts/testi.mjs",
     "prove:unita": "node --test scripts/prove-*.mjs",
     "spiega": "node scripts/spiega.mjs",
+    "guide": "node scripts/guide.mjs",
     "motore": "node scripts/motore.mjs",
     "licenze": "node scripts/licenze.mjs",
     "vulnerabilita": "node scripts/vulnerabilita.mjs",

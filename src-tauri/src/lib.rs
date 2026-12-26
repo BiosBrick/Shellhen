@@ -1813,6 +1813,12 @@ fn ai_status(handle: AppHandle, app: State<App>) -> Res<ai::Status> {
     Ok(app.ai.status(&ai::folder()?, ai_engine(&handle).exists(), ai::Machine::here()))
 }
 
+/// Minuti previsti per una guida: si chiede solo prima di proporre lo scaricamento.
+#[tauri::command]
+async fn ai_pace() -> Res<u32> {
+    tokio::task::spawn_blocking(ai::pace).await.map_err(err)
+}
+
 #[tauri::command]
 async fn ai_download(app: State<'_, App>) -> Res<()> {
     ai::Machine::here().check()?;
@@ -2104,7 +2110,7 @@ pub fn run() {
             set_language, drag_dir, drag_out, data_load, data_save, sessions_export, licenses,
             backup_check, backup_list, backup_preview, backup_restore, export_all, import_preview, import_all,
             diary_crashed, diary_add, diary_read, diary_clear,
-            ai_status, ai_download, ai_pause, ai_delete, ai_ask, ai_stop, ai_close, text_export, update_look,
+            ai_status, ai_pace, ai_download, ai_pause, ai_delete, ai_ask, ai_stop, ai_close, text_export, update_look,
             x11_status, x11_start, x11_try
         ])
         .build(tauri::generate_context!())
