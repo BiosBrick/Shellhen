@@ -25,10 +25,26 @@ export const unfit = () =>
   : ai.why === "cpu" ? tr("Il processore di questo computer è troppo vecchio per il modello: gli mancano le istruzioni AVX2.")
   : tr("Questa versione di Shellhen non contiene il motore AI per questo computer.");
 
-/** Quanto aspettarsi, detto prima di scaricare: è la misura del computer, non una prova. */
-export const pace = () =>
-  ai.slow === "very" ? tr("Attenzione: qui lavora solo il processore, che ha pochi core. Sarà molto lento: probabilmente non ne vale la pena.")
-  : ai.slow ? tr("Qui lavora solo il processore, senza scheda grafica: per una guida possono servire diversi minuti.") : "";
+/** Minuti per una guida di dieci comandi, misurati una volta sola; 0 se la misura non è riuscita. */
+let minutes: number | undefined;
+let measuring = false;
+/** Prima di proporre lo scaricamento si prova la velocità: mezzo secondo, poi si avvisa chi mostra lo stato. */
+export function measured(): boolean {
+  if (minutes === undefined && !measuring) {
+    measuring = true;
+    void invoke<number>("ai_pace").catch(() => 0).then((n) => { minutes = n; dispatchEvent(new Event("ai")); });
+  }
+  return minutes !== undefined;
+}
+
+/** Quanto aspettarsi, detto prima di scaricare: una stima, non una promessa. */
+export const pace = () => {
+  if (!minutes) return ai.slow === "very" ? tr("Attenzione: qui lavora solo il processore, che ha pochi core. Sarà molto lento: probabilmente non ne vale la pena.")
+    : ai.slow ? tr("Qui lavora solo il processore, senza scheda grafica: per una guida possono servire diversi minuti.") : "";
+  if (minutes > 20) return tr("Attenzione: ho provato la velocità di questo computer ed è bassa. Per una guida di dieci comandi potrebbe servire più di un quarto d'ora: probabilmente non ne vale la pena.");
+  return minutes === 1 ? tr("Ho provato la velocità di questo computer: per una guida di dieci comandi dovrebbe bastare circa un minuto. È una stima.")
+    : tr`Ho provato la velocità di questo computer: per una guida di dieci comandi potrebbero servire circa ${minutes} minuti. È una stima.`;
+};
 
 /** Rilegge lo stato e avvisa chi lo mostra; finché c'è un lavoro si ripete. */
 export async function refreshAi() {

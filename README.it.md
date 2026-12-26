@@ -64,8 +64,8 @@ Cartelle, etichette, preferiti e note. I server in produzione si riconoscono dal
 - Premi **Registra**, lavora come sempre, premi **Ferma**: restano comandi, esiti e risposte, con i segreti riconosciuti coperti.
 - Trasforma una registrazione in una guida passo per passo, correggila ed esportala in Markdown. I comandi falliti restano fuori e quelli rischiosi hanno un avviso.
 - **Ripeti una guida su altri server**: togli o correggi i passi, trasforma nomi e indirizzi in variabili e parti dal primo server, un passo alla volta. Gli altri seguono a ondate solo se il primo arriva in fondo; se un passo finisce in modo diverso ci si ferma e decidi tu. Comandi rischiosi e server in produzione chiedono ogni volta, editor e comandi che fanno domande vengono riconosciuti, e alla fine c'è un resoconto. La guida si esporta anche come script per la shell.
-- Un modello AI locale, facoltativo, scrive le spiegazioni senza che nulla esca dal computer. Servono 8 GB di memoria, consigliati 16. È provato a mano solo sui Mac con Apple Silicon, dove usa la scheda grafica; altrove, dalla prossima versione, lavora solo il processore e può essere lento. L'app controlla il computer prima di proporre lo scaricamento. Sono 3,35 GB, scaricati solo se lo chiedi dalle Impostazioni. I comandi sono sempre quelli che hai eseguito tu. Rileggi il testo: un modello può sbagliare.
-- Lo stesso modello spiega un errore: seleziona il testo o parti da un comando non riuscito, poi **Spiega**. Dice che cosa è successo, le cause probabili e i comandi per guardare meglio, che vengono solo scritti: li esegui tu.
+- Un modello AI locale, facoltativo, scrive le spiegazioni senza che nulla esca dal computer. Servono 8 GB di memoria, consigliati 16. È provato a mano solo sui Mac con Apple Silicon, dove usa la scheda grafica; altrove, dalla prossima versione, lavora solo il processore e può essere lento. L'app controlla il computer e ne prova la velocità prima di proporre lo scaricamento. Sono 3,35 GB, scaricati solo se lo chiedi dalle Impostazioni. I comandi sono sempre quelli che hai eseguito tu. Rileggi il testo: un modello può sbagliare.
+- Lo stesso modello spiega un errore: seleziona il testo o parti da un comando non riuscito, poi **Spiega**. Dice che cosa è successo, le cause probabili e i comandi per guardare meglio, che vengono solo scritti: li esegui tu. In una prova con errori comuni la risposta è stata utile in 17 su 31, a giudizio di un'AI: [metodo e risultati](docs/qualita-ai.md).
 
 ### File
 
@@ -240,6 +240,7 @@ npm run tauri dev
 | `npm run velocita` | Misura velocità e memoria: vedi [CONTRIBUTING.md](CONTRIBUTING.md#speed) |
 | `npm run licenze` | Controlla le licenze e aggiorna l'elenco |
 | `npm run vulnerabilita` | Cerca vulnerabilità note nelle dipendenze |
+| `npm run spiega`, `npm run guide` | Misurano la qualità del modello AI: vedi [docs/qualita-ai.md](docs/qualita-ai.md) |
 | `npm run motore` | Compila il motore AI (serve CMake); la compilazione lo esegue da sola. Su Windows e Linux, senza CMake, l'app si compila senza |
 
 Come lavorano insieme le parti: [docs/architecture.md](docs/architecture.md), in inglese.

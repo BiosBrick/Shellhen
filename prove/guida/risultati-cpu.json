@@ -1,0 +1,538 @@
+{
+ "modello": "gemma-4-E2B-q4_0.gguf",
+ "giorno": "2026-12-26",
+ "sistema": "darwin arm64",
+ "processore": "Apple M5 Pro",
+ "scheda": false,
+ "legge": 875,
+ "scrive": 65,
+ "passi": 42,
+ "tipo": 42,
+ "parole": 40,
+ "breve": 42,
+ "lingua": 42,
+ "guide": [
+  {
+   "id": "sito-nginx",
+   "secondi": 41.1,
+   "titolo": "Pubblicare un sito statico con Nginx",
+   "obiettivo": "Seguendo questi passaggi, si installa Nginx, si crea la struttura del sito e si rende accessibile tramite browser.",
+   "tema": true,
+   "segreto": false,
+   "passi": [
+    {
+     "cmd": "cat /etc/os-release | head -2",
+     "titolo": "Visualizza informazioni sistema operativo",
+     "testo": "Questo comando visualizza le prime due righe del file di sistema operativo. Serve a identificare la versione esatta del sistema Debian su cui si sta lavorando.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo apt install -y nginx",
+     "titolo": "Installazione del server web Nginx",
+     "testo": "Questo comando installa il pacchetto Nginx sul server. Nginx è il server web che gestirà la richiesta di visualizzazione del sito.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo mkdir -p /srv/sito",
+     "titolo": "Creazione directory per il sito",
+     "testo": "Questo comando crea una directory chiamata /srv/sito. Questa directory sarà il luogo dove verrà salvato il contenuto del sito web.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "echo '<h1>Ciao</h1>' | sudo tee /srv/sito/index.html",
+     "titolo": "Creazione file index.html",
+     "testo": "Questo comando scrive il codice HTML di base nel file index.html all'interno della directory appena creata. Questo file è la pagina principale del sito.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "printf 'server {\\n  listen 80;\\n  root /srv/sito;\\n}\\n' | sudo tee /etc/nginx/conf.d/sito.conf",
+     "titolo": "Configurazione del server Nginx",
+     "testo": "Questo comando crea un file di configurazione per Nginx. Questo file dice a Nginx dove cercare i file del sito web.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo nginx -t",
+     "titolo": "Test configurazione Nginx",
+     "testo": "Questo comando esegue un test della sintassi della configurazione di Nginx. È fondamentale per assicurarsi che il file di configurazione non contenga errori prima di avviarlo.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo systemctl reload nginx",
+     "titolo": "Ricarica del servizio Nginx",
+     "testo": "Questo comando ricarica il servizio Nginx. Questo permette di applicare immediatamente la nuova configurazione senza interrompere le connessioni attive.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "curl -s http://localhost/",
+     "titolo": "Verifica accessibilità sito web",
+     "testo": "Questo comando tenta di accedere al server tramite il browser. Serve a verificare se il sito statico è stato correttamente configurato e visualizzato.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "impreciso",
+     "nota": "Parla di un browser: è un comando nel terminale."
+    }
+   ]
+  },
+  {
+   "id": "disco-pieno",
+   "secondi": 29.6,
+   "titolo": "Come liberare spazio sul disco pieno",
+   "obiettivo": "Questa guida ti mostra come controllare l'utilizzo del disco e rimuovere i dati inutili per liberare spazio.",
+   "tema": true,
+   "segreto": false,
+   "passi": [
+    {
+     "cmd": "df -h /",
+     "titolo": "Verifica spazio disco root",
+     "testo": "Questo comando mostra lo stato attuale dell'utilizzo del disco per la partizione principale. È fondamentale per capire se il sistema è pieno.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo du -xh --max-depth=1 /var | sort -h | tail -4",
+     "titolo": "Analisi utilizzo directory var",
+     "testo": "Questo comando analizza quali directory all'interno di /var stanno occupando più spazio. Aiuta a identificare le aree da pulire.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "journalctl --disk-usage",
+     "titolo": "Controllo spazio journal log",
+     "testo": "Questo comando visualizza quanta memoria occupano i log del sistema journal. Serve a capire la dimensione dei dati da gestire.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo journalctl --vacuum-size=500M",
+     "titolo": "Riduzione dimensione journal log",
+     "testo": "Questo comando riduce la dimensione dei log journal, liberando spazio sul disco. È utile per gestire i dati storici.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "impreciso",
+     "nota": "Non dice che cancella i registri più vecchi e ne tiene 500 MB."
+    },
+    {
+     "cmd": "sudo apt clean",
+     "titolo": "Pulizia pacchetti APT inutilizzati",
+     "testo": "Questo comando elimina i pacchetti software scaricati ma non più necessari. Aiuta a liberare spazio occupato dai programmi installati.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "impreciso",
+     "nota": "Libera i pacchetti scaricati, non lo spazio dei programmi installati."
+    },
+    {
+     "cmd": "df -h /",
+     "titolo": "Verifica spazio disco dopo pulizia",
+     "testo": "Questo comando verifica nuovamente lo stato del disco. Conferma se le operazioni precedenti hanno effettivamente liberato spazio.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    }
+   ]
+  },
+  {
+   "id": "utente-chiave",
+   "secondi": 28.4,
+   "titolo": "Configurazione Accesso SSH per Nuova Collega",
+   "obiettivo": "Questa guida spiega come creare un nuovo utente e configurare la sua chiave SSH per permetterle di accedere al server.",
+   "tema": true,
+   "segreto": false,
+   "passi": [
+    {
+     "cmd": "sudo adduser --disabled-password ‹segreto› '' giulia",
+     "titolo": "Creazione utente senza password",
+     "testo": "Questo comando crea un nuovo utente sul server chiamato 'giulia' e lo configura senza una password.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo install -d -m 700 -o giulia -g giulia /home/giulia/.ssh",
+     "titolo": "Creazione directory SSH sicura",
+     "testo": "Viene creata la directory `.ssh` nella cartella utente di 'giulia' e viene impostato un permesso di accesso molto restrittivo.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsempioInventatoSoloPerLaProva giulia@portatile' | sudo tee /home/giulia/.ssh/authorized_keys",
+     "titolo": "Aggiunta chiave SSH autorizzata",
+     "testo": "Questa riga aggiunge la chiave pubblica SSH della collega al file di autorizzazione, permettendole di accedere al server.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo chown giulia:giulia /home/giulia/.ssh/authorized_keys",
+     "titolo": "Modifica proprietà file chiavi",
+     "testo": "Viene modificata la proprietà del file delle chiavi per assicurarsi che l'utente 'giulia' sia il proprietario.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo chmod 600 /home/giulia/.ssh/authorized_keys",
+     "titolo": "Impostazione permessi file chiavi",
+     "testo": "Vengono impostati permessi stretti sul file delle chiavi, garantendo che solo l'utente possa leggerlo e scriverci su di esso.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo ls -la /home/giulia/.ssh",
+     "titolo": "Controllo directory SSH finale",
+     "testo": "Questo comando visualizza il contenuto della directory `.ssh` per confermare che la struttura sia stata creata correttamente.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    }
+   ]
+  },
+  {
+   "id": "copia-database",
+   "secondi": 30.7,
+   "titolo": "Copia e Verifica del Database PostgreSQL",
+   "obiettivo": "Questa guida ti mostra come eseguire una copia completa del database e come verificare che il file di backup sia corretto e valido.",
+   "tema": true,
+   "segreto": false,
+   "passi": [
+    {
+     "cmd": "sudo systemctl status postgresql --no-pager | head -3",
+     "titolo": "Controllo stato servizio database",
+     "testo": "Questo comando verifica lo stato attuale del servizio PostgreSQL. Serve a confermare che il database sia attivo e funzionante sul server.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "export PGPASSWORD=‹segreto›",
+     "titolo": "Impostazione password PostgreSQL",
+     "testo": "Questo comando imposta la variabile d'ambiente per la password di PostgreSQL. È necessario per permettere ai comandi successivi di connettersi al database.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo install -d -o $USER /srv/copie",
+     "titolo": "Creazione directory destinazione backup",
+     "testo": "Questo comando crea la directory `/srv/copie` se non esiste. Questa directory è destinata a contenere il file di backup del database.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "pg_dump -h localhost -U negozio -Fc negozio -f /srv/copie/negozio.dump",
+     "titolo": "Esportazione e creazione backup database",
+     "testo": "Questo comando esegue l'esportazione completa del database in un file di backup compresso. Questo crea la copia del database richiesta.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "ls -lh /srv/copie/negozio.dump",
+     "titolo": "Verifica file di backup creato",
+     "testo": "Questo comando elenca i dettagli del file di backup appena creato. Serve a verificare che il file sia stato generato correttamente e a controllare la sua dimensione.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "impreciso",
+     "nota": "Un file presente non conferma che la copia sia riuscita."
+    },
+    {
+     "cmd": "pg_restore -l /srv/copie/negozio.dump | head -4",
+     "titolo": "Controllo contenuti file di dump",
+     "testo": "Questo comando visualizza le informazioni contenute nel file di dump. Serve a confermare che il backup sia valido e a mostrare dettagli come il nome del database.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    }
+   ]
+  },
+  {
+   "id": "servizio-app",
+   "secondi": 32.2,
+   "titolo": "Tenere Attivo un'Applicazione Node con Systemd",
+   "obiettivo": "Questa guida ti mostra come configurare e avviare un'applicazione Node utilizzando systemd. Alla fine, potrai assicurarti che il tuo server rimanga sempre attivo e funzionante.",
+   "tema": true,
+   "segreto": false,
+   "passi": [
+    {
+     "cmd": "node --version",
+     "titolo": "Verifica versione Node.js",
+     "testo": "Verifica la versione del runtime Node installato. Questo è utile per assicurarsi che la versione corretta sia disponibile.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "ls /srv/app",
+     "titolo": "Elenca file applicazione",
+     "testo": "Elenca i file presenti nella directory dell'applicazione. Questo serve a confermare che i file necessari per il progetto siano pronti.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "cd /srv/app && npm ci --omit=dev",
+     "titolo": "Installa dipendenze npm",
+     "testo": "Installa tutte le dipendenze del progetto. Questo comando prepara l'ambiente per far funzionare correttamente l'applicazione Node.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo nano /etc/systemd/system/app.service",
+     "titolo": "Modifica file servizio systemd",
+     "testo": "Apri il file di servizio di systemd per configurare come il server deve avviarsi. Questo è il file che definisce il servizio.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo systemctl daemon-reload",
+     "titolo": "Ricarica configurazione systemd",
+     "testo": "Ricarica la configurazione di systemd per riconoscere eventuali modifiche apportate al file di servizio. Questo assicura che le nuove impostazioni vengano applicate.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "sudo systemctl enable --now app",
+     "titolo": "Abilita e avvia servizio",
+     "testo": "Abilita il servizio per avviarsi automaticamente all'avvio del sistema e lo avvia immediatamente. Questo è il comando principale per tenere l'app attiva.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "systemctl is-active app",
+     "titolo": "Verifica stato servizio attivo",
+     "testo": "Verifica lo stato attuale del servizio per confermare che sia in esecuzione. Questo conferma che il server è operativo.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "journalctl -u app -n 2 --no-pager",
+     "titolo": "Visualizza log servizio attivo",
+     "testo": "Visualizza i log recenti del servizio per controllare l'attività. Questo permette di vedere se l'applicazione sta effettivamente ascoltando sulla porta corretta.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "curl -sI http://localhost:3000 | head -1",
+     "titolo": "Verifica versione Node.js",
+     "testo": "Questo comando mostra la versione del server Node.js in esecuzione. È utile per verificare quale versione del software stai utilizzando.",
+     "tipo": true,
+     "parole": false,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "sbagliato",
+     "nota": "Non mostra la versione di Node: controlla che l'app risponda."
+    },
+    {
+     "cmd": "sudo ufw allow 3000/tcp",
+     "titolo": "Permetti traffico porta 3000",
+     "testo": "Questo comando aggiunge una regola al firewall per consentire il traffico sulla porta 3000. È necessario per permettere ad altri di accedere all'applicazione web.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    }
+   ]
+  },
+  {
+   "id": "sito-lento",
+   "secondi": 31.9,
+   "titolo": "Capire perché il sito web è lento",
+   "obiettivo": "Questa guida ti aiuta a analizzare lo stato del server e identificare le cause della lentezza del sito. L'obiettivo è trovare il problema e verificare se la soluzione è efficace.",
+   "tema": true,
+   "segreto": false,
+   "passi": [
+    {
+     "cmd": "uptime",
+     "titolo": "Verifica stato e carico sistema",
+     "testo": "Questo comando mostra quanto tempo il server è attivo e il carico attuale del sistema. È utile per avere un'idea generale della salute del server.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "tail -n 3 /var/log/nginx/access.log",
+     "titolo": "Visualizza ultime richieste web",
+     "testo": "Questo comando visualizza le ultime richieste fatte al server web. Aiuta a vedere se il sito sta ricevendo traffico.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "ps aux --sort=-%cpu | head -3",
+     "titolo": "Identifica processi ad alto consumo CPU",
+     "testo": "Questo comando mostra quali processi stanno consumando più risorse di CPU. Questo è fondamentale per identificare il collo di bottiglia.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "impreciso",
+     "nota": "Non dice la cosa che conta: php-fpm usa il 96% del processore."
+    },
+    {
+     "cmd": "sudo systemctl restart php8.2-fpm",
+     "titolo": "Riavvia servizio PHP-FPM",
+     "testo": "Questo comando riavvia il servizio PHP-FPM. Questo è necessario per risolvere potenziali problemi di performance del sito.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "cat /etc/motd",
+     "titolo": "Visualizza messaggio di benvenuto",
+     "testo": "Questo comando visualizza il messaggio di benvenuto configurato sul server. È un'informazione utile per l'utente.",
+     "tipo": true,
+     "parole": true,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "buono",
+     "nota": ""
+    },
+    {
+     "cmd": "uptime",
+     "titolo": "Verifica stato dopo il riavvio",
+     "testo": "Questo comando mostra lo stato attuale del server dopo il riavvio. Conferma se il sistema è tornato a funzionare normalmente.",
+     "tipo": true,
+     "parole": false,
+     "breve": true,
+     "lingua": true,
+     "giudizio": "impreciso",
+     "nota": "È stato riavviato PHP, non il server."
+    }
+   ]
+  }
+ ]
+}

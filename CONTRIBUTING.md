@@ -56,7 +56,7 @@ A rule decides whether something is wrong on a server, from data that was alread
 
 ## Explanations of errors
 
-`prove/spiega/errori.json` is a set of common errors, some of them with text that tries to give orders to the model. With the engine built and the model downloaded from the app, `npm run spiega -- <model.gguf>` asks the real model about each one and writes `prove/spiega/risultati.json`, with how many answers name the right cause and suggest a command that only reads. Read the answers before publishing the number. The tests in `scripts/prove-spiega.mjs` use a fake model that obeys the server, and need nothing.
+`prove/spiega/errori.json` is a set of common errors, some of them with text that tries to give orders to the model. With the engine built and the model downloaded from the app, `npm run spiega -- <model.gguf>` asks the real model about each one and writes `prove/spiega/risultati.json`, with how many answers name the right cause and suggest a command that only reads. Read the answers before publishing the number: [docs/ai-quality.md](docs/ai-quality.md) says how, and `scripts/prove-qualita.mjs` fails until every answer has its mark. `npm run guide -- <model.gguf>` does the same for the guides, with the invented recordings in `prove/guida/registrazioni.json`. The tests in `scripts/prove-spiega.mjs` use a fake model that obeys the server, and need nothing.
 
 ## Accessibility
 
