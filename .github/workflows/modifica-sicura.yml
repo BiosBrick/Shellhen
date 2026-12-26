@@ -53,6 +53,7 @@ jobs:
           sudo install -m 644 "$RUNNER_TEMP/chiave.pub" /etc/ssh/prova.pub
           printf 'Port 2222\nListenAddress 127.0.0.1\nAuthorizedKeysFile /etc/ssh/prova.pub\n' | sudo tee /etc/ssh/sshd_config.d/00-prova.conf
           sudo mkdir -p /run/sshd
+          sudo ssh-keygen -A
           sudo sshd -t
           sudo systemctl restart ssh.service
           systemctl is-active ssh.service

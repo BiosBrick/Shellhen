@@ -76,7 +76,7 @@ Lists that can become long draw only what is in view: use `Rows` or `lazily` fro
 
 `cargo test` also gives random data to the code that reads input from outside (`src-tauri/src/fuzz.rs`), for a moment on every pull request and for longer every week. If a test fails it prints `FUZZ_SEME`: run it again with `FUZZ_SEME=123 cargo test fuzz::name`. For a longer run, use `FUZZ_SECONDI=60 cargo test fuzz`.
 
-The safe change is also tested on a real system, with real systemd, firewall and sudo (`src-tauri/tests/sicura_vera.rs`). That test locks SSH out on purpose, so never run it on your computer: the `Modifica sicura` workflow runs it on a throwaway machine, and it refuses to start anywhere else.
+The safe change is also tested on a real system, with real systemd, firewall and sudo (`src-tauri/tests/sicura_vera.rs`). That test locks SSH out on purpose, so never run it on your computer: the `Modifica sicura` workflow runs it on a throwaway machine. It refuses to start unless it is on Linux and `SHELLHEN_PROVA_VERA` says that this computer may be changed.
 
 To measure file transfers with a distant server, run `cargo test --test velocita -- --include-ignored --nocapture` in `src-tauri`: it adds 40 ms of round trip and prints the times. `cargo test --test ssh velocita -- --ignored --nocapture` does the same with a real OpenSSH server.
 

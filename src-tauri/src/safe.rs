@@ -360,6 +360,12 @@ mod tests {
         assert_eq!(now(), ("vecchio".into(), 1));
     }
 
+    /// Sul serio il segno resta un'ora: più dei 1800 secondi concessi e dei 90 di attesa.
+    #[test]
+    fn il_segno_aspetta_l_app() {
+        assert!(head("", "1").starts_with("R='' id=1 last=3600\n"), "{}", head("", "1"));
+    }
+
     /// Ogni script composto si legge senza errori con le shell che ci sono qui.
     #[cfg(unix)]
     #[test]

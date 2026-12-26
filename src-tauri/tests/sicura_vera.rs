@@ -43,7 +43,9 @@ fn ok(command: &str) -> String {
 
 /// Le regole attive, senza ciò che cambia sempre.
 fn rules() -> String {
-    ok("{ iptables-save && ip6tables-save && nft list tables | sort; } | sed '/^#/d; s/\\[[0-9]*:[0-9]*\\]//'")
+    // Una lettura che non riesce ferma la prova: due risposte vuote sembrerebbero uguali.
+    ok("a=$(iptables-save) && b=$(ip6tables-save) && c=$(nft list tables) && [ -n \"$a\" ] || exit 1
+{ printf '%s\\n' \"$a\" \"$b\"; printf '%s\\n' \"$c\" | sort; } | sed '/^#/d; s/\\[[0-9]*:[0-9]*\\]//'")
 }
 
 struct Server {
@@ -155,7 +157,7 @@ async fn chi_si_chiude_fuori_rientra() {
 
     // Un sshd_config che sshd non accetta non arriva nemmeno al suo posto.
     let c = s.conn().await.unwrap();
-    let see = || ok(&format!("stat -c '%a %U %G' {CONFIG}; sha256sum {CONFIG}"));
+    let see = || ok(&format!("stat -c '%a %U %G' {CONFIG} && sha256sum {CONFIG}"));
     let (text, before) = (std::fs::read_to_string(CONFIG).unwrap(), see());
     let file = |first: &str| Change::File { what: "ssh".into(), path: CONFIG.into(), text: format!("{first}\n{text}"), encoding: "utf-8".into(), base: shellhen_lib::put::mark(text.as_bytes()) };
     let e = s.run(&c, file("OpzioneInventata si")).await.unwrap_err();
