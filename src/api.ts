@@ -6,14 +6,14 @@ export interface TunnelSpec {
   id: string;
   kind: "local" | "remote" | "dynamic";
   listenPort: number;
-  /** Se inizia con "/" è un socket Unix del server. */
+  /** If it starts with "/" it is a Unix socket on the server. */
   targetHost: string;
   targetPort: number;
-  /** Si apre insieme all'app, senza terminale. */
+  /** Opens together with the app, without a terminal. */
   autoStart?: boolean;
 }
 
-/** Strada verso il server; `kind` vuoto = come la cartella. */
+/** The way to the server; empty `kind` = same as the folder. */
 export interface Proxy {
   kind: "" | "none" | "socks5" | "http" | "command";
   host: string;
@@ -25,7 +25,7 @@ export interface Proxy {
 export type Protocol = "ssh" | "telnet" | "serial" | "vnc" | "rdp" | "s3" | "webdav" | "ftp";
 
 export interface Session {
-  /** Vuoto nelle sessioni della prima versione: vale "ssh". */
+  /** Empty in sessions from the first version: it means "ssh". */
   protocol: Protocol | "";
   id: string;
   name: string;
@@ -35,83 +35,83 @@ export interface Session {
   user: string;
   auth: "auto" | "password" | "key" | "agent";
   keyPath: string;
-  /** Certificato OpenSSH; vuoto = quello accanto alla chiave, se c'è. */
+  /** OpenSSH certificate; empty = the one next to the key, if there is one. */
   certificate: string;
-  /** Percorso dell'agent; vuoto = il primo che ha chiavi, "none" = nessuno. */
+  /** Path of the agent; empty = the first one that has keys, "none" = no agent. */
   agent: string;
-  /** Impronta dell'unica chiave dell'agent da offrire. */
+  /** Fingerprint of the only agent key to offer. */
   agentKey: string;
-  /** Id di un'identità; vuoto = l'accesso scritto qui, "folder" = come la cartella. */
+  /** Id of an identity; empty = the sign-in written here, "folder" = same as the folder. */
   identity: string;
-  /** Id di una connessione; vuoto = come la cartella, "none" = nessuna. */
+  /** Id of a connection; empty = same as the folder, "none" = no jump host. */
   jump: string;
   proxy: Proxy;
-  /** Accetta anche i metodi vecchi e deboli. */
+  /** Also accepts old, weak algorithms. */
   legacy: boolean;
-  /** Segue ~/.ssh/config: ciò che dice il file non si cambia qui. */
+  /** Follows ~/.ssh/config: what the file says cannot be changed here. */
   linked: boolean;
-  /** Id del catalogo di squadra da cui arriva; vuoto = è di questo computer. */
+  /** Id of the team catalog it comes from; empty = it belongs to this computer. */
   team: string;
   tunnels: TunnelSpec[];
   x11: boolean;
   agentForward: boolean;
-  /** Secondi tra un controllo della linea e l'altro; 0 = predefinito. */
+  /** Seconds between one check of the line and the next; 0 = default. */
   keepalive: number;
   baud: number;
-  /** Zero nelle sessioni vecchie: vale 8. */
+  /** Zero in old sessions: it means 8. */
   dataBits: number;
   parity: "" | "even" | "odd";
   stopBits: number;
   flow: "" | "xonxoff" | "rtscts";
-  /** Millisecondi di pausa tra le righe incollate. */
+  /** Milliseconds of pause between pasted lines. */
   pasteDelay: number;
   tags: string[];
-  /** Vuoto = come la cartella. */
+  /** Empty = same as the folder. */
   env: "" | "none" | "dev" | "test" | "prod";
   favorite: boolean;
   notes: string;
   startCommand: string;
   openWith: "" | "terminal" | "files" | "server";
-  /** Schema di colori; vuoto = quello delle impostazioni. */
+  /** Color scheme; empty = the one in the settings. */
   scheme: string;
-  /** Tipo di terminale; vuoto = "xterm-256color". */
+  /** Terminal type; empty = "xterm-256color". */
   termType: string;
-  /** Una voce per variabile: "NOME=valore". */
+  /** One entry per variable: "NAME=value". */
   envVars: string[];
-  /** Registro automatico; vuoto = come la cartella. */
+  /** Automatic log; empty = same as the folder. */
   log: "" | "on" | "off";
-  /** Cronologia dei comandi: vuoto = come le impostazioni. */
+  /** Command history: empty = same as the settings. */
   history: "" | "on" | "off";
-  /** S3, WebDAV e FTP: vuoto = protetta con TLS, "implicit" = TLS dal primo byte, "none" = in chiaro. */
+  /** S3, WebDAV and FTP: empty = protected with TLS, "implicit" = TLS from the first byte, "none" = in the clear. */
   tls: "" | "implicit" | "none";
-  /** Cartella di partenza di S3, WebDAV e FTP; per S3 comincia dal contenitore. */
+  /** Starting folder of S3, WebDAV and FTP; for S3 it begins with the bucket. */
   base: string;
-  /** Regione di S3; vuota = ricavata dall'indirizzo. */
+  /** S3 region; empty = worked out from the address. */
   region: string;
-  /** "off" non conserva le versioni precedenti dei file cambiati qui. */
+  /** "off" does not keep the previous versions of files changed here. */
   versions: "" | "off";
-  /** Il terminale continua sul server senza linea, dentro tmux. */
+  /** The terminal keeps running on the server when the line is down, inside tmux. */
   keep: boolean;
-  /** Desktop remoto: "system" si apre con il programma del sistema. */
+  /** Remote desktop: "system" opens it with the system's own program. */
   viewer: "" | "system";
-  /** Disposizione dei tasti di Windows; vuoto = si scrive con la tastiera di qui. */
+  /** Windows keyboard layout; empty = type with the keyboard of this computer. */
   keyboard: string;
-  /** Il programma del sistema può scambiare gli appunti con il server. */
+  /** The system's program may share the clipboard with the server. */
   shareClipboard: boolean;
   sound: boolean;
 }
 
-/** Shell di questo computer; tutto vuoto = quella del sistema. */
+/** A shell on this computer; all empty = the system's default. */
 export interface Shell {
   name: string;
   program: string;
   args: string[];
-  /** Distribuzione WSL. */
+  /** WSL distribution. */
   distro: string;
   dir: string;
 }
 
-/** Porta seriale, con marca e modello del dispositivo se noti. */
+/** Serial port, with the make and model of the device if known. */
 export interface Port {
   path: string;
   name: string;
@@ -139,7 +139,7 @@ export interface Progress {
   copied: number;
 }
 
-/** Un file che sul server c'è già: quello da copiare e quello di là. */
+/** A file that is already on the server: the one to copy and the one over there. */
 export interface Clash {
   path: string;
   size: number;
@@ -148,27 +148,27 @@ export interface Clash {
   oldMtime: number | null;
 }
 
-/** Com'è finito un trasferimento. */
+/** How a transfer ended. */
 export interface Report {
   done: number;
   copied: number;
   skipped: number;
-  /** Lasciati com'erano, per scelta. */
+  /** Left as they were, by choice. */
   kept: number;
-  /** Percorso sul server e nome avuto su questo computer. */
+  /** Path on the server and the name it got on this computer. */
   renamed: [string, string][];
   saved: string[];
   missed: string[];
-  /** Da sovrascrivere solo con il consenso: non sono stati toccati. */
+  /** To be overwritten only with consent: they have not been touched. */
   ask: string[];
-  /** Ci sono già: prima di iniziare serve una risposta. */
+  /** They already exist: an answer is needed before starting. */
   clash: Clash[];
   failed: { path: string; reason: string }[];
-  /** È caduta la linea: si riprende con la prossima connessione. */
+  /** The line dropped: it resumes with the next connection. */
   lost: boolean;
-  /** Tra due server: è caduta quella del server di partenza. */
+  /** Between two servers: the line that dropped is the source server's. */
   lostFrom: boolean;
-  /** Gli altri file sono già a posto. */
+  /** The other files are already in place. */
   late: boolean;
 }
 
@@ -181,7 +181,7 @@ export interface Prompt {
     message: string;
     fields: { label: string; echo: boolean }[];
     canRemember: boolean;
-    /** Solo per "hostchange": impronte registrate, con la riga del file, e quella di oggi. */
+    /** Only for "hostchange": the recorded fingerprints, with their line in the file, and today's. */
     change: { algorithm: string; known: [number, string][]; new: string } | null;
   };
 }
@@ -210,30 +210,30 @@ export function emptySession(): Session {
 }
 
 export const PORTS: Record<Protocol, number> = { ssh: 22, telnet: 23, serial: 0, vnc: 5900, rdp: 3389, s3: 443, webdav: 443, ftp: 21 };
-/** La porta solita, che cambia con la protezione. */
+/** The usual port, which changes with the protection. */
 export const usualPort = (p: Protocol, tls: Session["tls"] = "") => (tls === "implicit" ? 990 : tls === "none" && p !== "ftp" && PLACES.includes(p) ? 80 : PORTS[p]);
 export const protocol = (s: Session): Protocol => s.protocol || "ssh";
 export const isSsh = (s: Session | null | undefined): s is Session => !!s && protocol(s) === "ssh";
 
-/** Un luogo di soli file, senza terminale. */
+/** A place with files only, without a terminal. */
 export const PLACES: Protocol[] = ["s3", "webdav", "ftp"];
 export const isPlace = (s: Session | null | undefined): s is Session => !!s && PLACES.includes(protocol(s));
-/** Ha file da mostrare nel gestore. */
+/** Has files to show in the file manager. */
 export const hasFiles = (s: Session | null | undefined): s is Session => isSsh(s) || isPlace(s);
 
-/** L'utente con cui si entra: lo può dare un'identità, vedi defaults.ts. */
+/** The user to sign in with: an identity may provide it, see defaults.ts. */
 export const lookup = { user: (s: Session) => s.user };
 
-/** Indirizzo leggibile, es. `utente@host:2222` o `vnc host:5901`. */
+/** Readable address, e.g. `user@host:2222` or `vnc host:5901`. */
 export function address(s: Session): string {
   const p = protocol(s);
   if (p === "serial") {
-    // La forma abbreviata dei manuali, es. 7E1; quella solita non si scrive.
+    // The short form used in manuals, e.g. 7E1; the usual one is not written.
     const line = `${s.dataBits || 8}${{ "": "N", even: "E", odd: "O" }[s.parity || ""]}${s.stopBits || 1}`;
     return `${s.host}, ${s.baud} baud${line === "8N1" ? "" : ` ${line}`}`;
   }
   const name = lookup.user(s);
-  // Una chiave di accesso non è un nome da leggere.
+  // An access key is not a name for people to read.
   const user = name && p !== "s3" ? `${name}@` : "";
   const port = s.port === usualPort(p, s.tls) ? "" : `:${s.port}`;
   const base = isPlace(s) ? (s.base ?? "").replace(/^\/*(?=.)/, "/") : "";
@@ -242,7 +242,7 @@ export function address(s: Session): string {
 
 export const label = (s: Session) => s.name || address(s);
 
-/** Interpreta `utente@host:porta`, `ssh utente@host -p porta`, `vnc://host`, `telnet://host:porta`. */
+/** Parses `user@host:port`, `ssh user@host -p port`, `vnc://host`, `telnet://host:port`. */
 export function parseTarget(text: string): Session | null {
   const url = /^(telnet|vnc|rdp):\/\/(?:([^\s@/]+)@)?(\[[0-9a-fA-F:]+\]|[^\s:@/]+)(?::(\d{1,5}))?\/?$/.exec(text.trim());
   if (url) {
@@ -261,7 +261,7 @@ export function parseTarget(text: string): Session | null {
   return { ...emptySession(), user: m[1], host: m[2].replace(/^\[|\]$/g, ""), port };
 }
 
-/** Un indirizzo incollato intero, come `https://cloud.esempio.it/dav`: `kind` è il tipo già scelto. Una password scritta dentro si ignora. */
+/** A whole pasted address, such as `https://cloud.example.com/dav`: `kind` is the type already chosen. A password written in it is ignored. */
 export function parsePlace(text: string, kind: Protocol): Partial<Session> | null {
   const m = /^(https?|davs?|webdavs?|ftps?|ftpes):\/\/(?:([^\s@/:]*)(?::[^\s@/]*)?@)?(\[[0-9a-fA-F:]+\]|[^\s:@/?#]+)(?::(\d{1,5}))?(\/[^\s?#]*)?/i.exec(text.trim());
   if (!m) return null;
@@ -276,12 +276,12 @@ export function parsePlace(text: string, kind: Protocol): Partial<Session> | nul
   return { protocol: web, tls, host: m[3].replace(/^\[|\]$/g, ""), port, base: plain(m[5] ?? "").replace(/\/+$/, ""), ...(m[2] ? { user: plain(m[2]) } : {}) };
 }
 
-/** Aggiunge un consiglio in parole semplici agli errori più comuni. */
+/** Adds a hint in plain words to the most common errors. */
 export function explain(e: unknown): string {
   trace(e);
   const t = String(e);
   const hints: [RegExp, string][] = [
-    // Prima degli altri: dicono già chi non ha risposto.
+    // Before the others: these already say who did not answer.
     [/comando del proxy/i, ""],
     [/il proxy .*non risponde/i, tr("Il server non c'entra: controlla l'indirizzo del proxy o la rete da cui ti colleghi.")],
     [/non raggiunge il server/i, tr("Il proxy funziona: controlla l'indirizzo del server, o chiedi a chi gestisce il proxy se è permesso.")],
@@ -296,8 +296,8 @@ export function explain(e: unknown): string {
   return hint ? `${engine(t)}\n${hint}` : engine(t);
 }
 
-// I tasti devono arrivare in ordine: un solo invio alla volta, e nel
-// frattempo ciò che si digita viene accumulato.
+// Keys must arrive in order: one send at a time, and meanwhile
+// whatever is typed is accumulated.
 const queue: { ids: string[]; data: string }[] = [];
 let sending = false;
 export async function write(ids: string[], data: string) {

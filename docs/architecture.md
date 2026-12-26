@@ -7,7 +7,7 @@ How Shellhen is put together, for people who want to change it. It takes five mi
 - **The interface**, in `src/`: TypeScript without a framework, drawn by the system's web view. It shows things and asks questions. `index.html` loads `src/boot.ts`, which reads the settings and then loads `src/main.ts`.
 - **The engine**, in `src-tauri/src/`: Rust. It opens connections, reads and writes files, and keeps the secrets.
 
-[Tauri](https://tauri.app) joins them in one program. Comments in the code are in Italian; the name and the first line of each file say what it is for.
+[Tauri](https://tauri.app) joins them in one program. New comments are in English, and older ones are still in Italian: [CONTRIBUTING.md](https://github.com/BiosBrick/Shellhen/blob/main/CONTRIBUTING.md#comments-in-the-code) says when to translate them. The name and the first line of each file say what it is for.
 
 ## How they talk
 

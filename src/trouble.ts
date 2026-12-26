@@ -1,27 +1,27 @@
-// Dagli errori alla loro pagina d'aiuto. L'elenco è in docs/guide/errori.json, con i testi italiani.
+// From errors to their help page. The list is in docs/guide/errori.json, with the Italian texts.
 import errors from "../docs/guide/errori.json";
 import { engine, tr } from "./i18n";
 
 interface Known {
   page: string;
-  /** Messaggi dell'app, come scritti nel codice; {0} è una parte variabile. */
+  /** Messages of the app, as written in the code; {0} is a part that varies. */
   texts: string[];
-  /** Pezzi di messaggi del sistema o del server, in inglese. */
+  /** Pieces of messages from the system or the server, in English. */
   causes: string[];
 }
 
 let rules: [RegExp, string][] | undefined;
 const pattern = (text: string) => text.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&").replace(/\\\{\d\\\}|\0/g, "[\\s\\S]*?");
 
-/** La pagina che spiega un messaggio già tradotto; vale la prima voce dell'elenco. */
+/** The page that explains an already translated message; the first match in the list wins. */
 export function helpFor(text: string): string | null {
   rules ??= (errors as Known[]).map(({ page, texts, causes }) => {
-    // Il motore manda i messaggi già composti: un segno sta al posto dei valori.
+    // The engine sends messages already composed: a marker stands in for the values.
     const shown = texts.flatMap((t) => [t, tr(t), engine(t.replace(/\{\d\}/g, "\0"))]);
     return [new RegExp([...new Set(shown), ...causes].map(pattern).join("|"), "i"), page];
   });
   return rules.find(([r]) => r.test(text))?.[1] ?? null;
 }
 
-/** Apre l'aiuto. Passa da un evento perché chi mostra gli errori non dipenda dalla pagina. */
+/** Opens the help. It goes through an event so that the code showing errors does not depend on the page. */
 export const askHelp = (page = "") => dispatchEvent(new CustomEvent("help", { detail: page }));
