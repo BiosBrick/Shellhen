@@ -103,7 +103,8 @@ const NAME = `[\\w.-]{0,80}(?:passw(?:or)?d|passphrase|_pwd|secret|token|api[_-]
 /** Ogni regola: ciò che precede il segreto, poi il segreto. */
 const RULES: RegExp[] = [
   new RegExp(`(\\b${NAME}["']?\\s*[=:]\\s*)${VALUE}`, "gi"),
-  new RegExp(`(--?${NAME}\\s+)${VALUE}`, "gi"),
+  // Queste due opzioni non hanno un valore: la parola dopo non è un segreto.
+  new RegExp(`(--?${NAME}(?<!--(?:disabled-password|password-stdin))\\s+)${VALUE}`, "gi"),
   new RegExp(`(\\b(?:mysql|mariadb|mysqldump|mysqladmin)\\b[^|;&\\n]*?\\s-p)${VALUE}`, "gi"),
   new RegExp(`(\\bsshpass\\s+-p\\s*)${VALUE}`, "gi"),
   new RegExp(`(\\bredis-cli\\b[^|;&\\n]*?\\s-a\\s+)${VALUE}`, "gi"),

@@ -4,8 +4,8 @@
  "sistema": "darwin arm64",
  "processore": "Apple M5 Pro",
  "scheda": false,
- "legge": 875,
- "scrive": 65,
+ "legge": 936,
+ "scrive": 69,
  "passi": 42,
  "tipo": 42,
  "parole": 40,
@@ -14,105 +14,97 @@
  "guide": [
   {
    "id": "sito-nginx",
-   "secondi": 41.1,
+   "secondi": 35.9,
    "titolo": "Pubblicare un sito statico con Nginx",
-   "obiettivo": "Seguendo questi passaggi, si installa Nginx, si crea la struttura del sito e si rende accessibile tramite browser.",
+   "obiettivo": "Segui questi passaggi per installare Nginx, creare i file del sito e configurare il server. Alla fine, potrai accedere al tuo sito tramite browser.",
    "tema": true,
    "segreto": false,
    "passi": [
     {
      "cmd": "cat /etc/os-release | head -2",
      "titolo": "Visualizza informazioni sistema operativo",
-     "testo": "Questo comando visualizza le prime due righe del file di sistema operativo. Serve a identificare la versione esatta del sistema Debian su cui si sta lavorando.",
+     "testo": "Questo comando visualizza le informazioni di base sul sistema operativo installato. È utile per confermare che si stia lavorando su una distribuzione Debian.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo apt install -y nginx",
-     "titolo": "Installazione del server web Nginx",
-     "testo": "Questo comando installa il pacchetto Nginx sul server. Nginx è il server web che gestirà la richiesta di visualizzazione del sito.",
+     "titolo": "Installazione server web Nginx",
+     "testo": "Questo comando installa il server web Nginx sul sistema. Nginx è il software necessario per gestire e servire il sito web statico.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo mkdir -p /srv/sito",
-     "titolo": "Creazione directory per il sito",
-     "testo": "Questo comando crea una directory chiamata /srv/sito. Questa directory sarà il luogo dove verrà salvato il contenuto del sito web.",
+     "titolo": "Creazione directory sito web",
+     "testo": "Questo comando crea la directory specifica dove verranno salvati i file del sito web. È necessario per organizzare correttamente i contenuti.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "echo '<h1>Ciao</h1>' | sudo tee /srv/sito/index.html",
      "titolo": "Creazione file index.html",
-     "testo": "Questo comando scrive il codice HTML di base nel file index.html all'interno della directory appena creata. Questo file è la pagina principale del sito.",
+     "testo": "Questo comando crea il file principale del sito web, chiamato index.html, all'interno della directory appena creata. Questo file è il punto di ingresso del sito.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "printf 'server {\\n  listen 80;\\n  root /srv/sito;\\n}\\n' | sudo tee /etc/nginx/conf.d/sito.conf",
-     "titolo": "Configurazione del server Nginx",
-     "testo": "Questo comando crea un file di configurazione per Nginx. Questo file dice a Nginx dove cercare i file del sito web.",
+     "titolo": "Configurazione file Nginx",
+     "testo": "Questo comando crea il file di configurazione di Nginx. Definisce che il server deve ascoltare la porta 80 e servire i file dalla directory del sito.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo nginx -t",
      "titolo": "Test configurazione Nginx",
-     "testo": "Questo comando esegue un test della sintassi della configurazione di Nginx. È fondamentale per assicurarsi che il file di configurazione non contenga errori prima di avviarlo.",
+     "testo": "Questo comando esegue un test della sintassi della configurazione di Nginx. Serve a verificare che il file di configurazione non contenga errori prima di applicarlo.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo systemctl reload nginx",
-     "titolo": "Ricarica del servizio Nginx",
-     "testo": "Questo comando ricarica il servizio Nginx. Questo permette di applicare immediatamente la nuova configurazione senza interrompere le connessioni attive.",
+     "titolo": "Ricarica servizio Nginx",
+     "testo": "Questo comando ricarica il servizio Nginx. È necessario per applicare immediatamente le modifiche apportate al file di configurazione.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "curl -s http://localhost/",
      "titolo": "Verifica accessibilità sito web",
-     "testo": "Questo comando tenta di accedere al server tramite il browser. Serve a verificare se il sito statico è stato correttamente configurato e visualizzato.",
+     "testo": "Questo comando tenta di accedere al sito web tramite il protocollo HTTP. Serve a verificare che il sito sia effettivamente servito correttamente dal server.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "impreciso",
-     "nota": "Parla di un browser: è un comando nel terminale."
+     "giudizio": "buono"
     }
    ]
   },
   {
    "id": "disco-pieno",
-   "secondi": 29.6,
+   "secondi": 27.6,
    "titolo": "Come liberare spazio sul disco pieno",
    "obiettivo": "Questa guida ti mostra come controllare l'utilizzo del disco e rimuovere i dati inutili per liberare spazio.",
    "tema": true,
@@ -126,8 +118,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo du -xh --max-depth=1 /var | sort -h | tail -4",
@@ -137,8 +128,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "journalctl --disk-usage",
@@ -148,8 +138,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo journalctl --vacuum-size=500M",
@@ -181,90 +170,83 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     }
    ]
   },
   {
    "id": "utente-chiave",
-   "secondi": 28.4,
+   "secondi": 29.5,
    "titolo": "Configurazione Accesso SSH per Nuova Collega",
-   "obiettivo": "Questa guida spiega come creare un nuovo utente e configurare la sua chiave SSH per permetterle di accedere al server.",
+   "obiettivo": "Segui questi passaggi per creare un account utente e configurare la chiave SSH, consentendo alla nuova collega di accedere al server.",
    "tema": true,
    "segreto": false,
    "passi": [
     {
-     "cmd": "sudo adduser --disabled-password ‹segreto› '' giulia",
+     "cmd": "sudo adduser --disabled-password --gecos '' giulia",
      "titolo": "Creazione utente senza password",
-     "testo": "Questo comando crea un nuovo utente sul server chiamato 'giulia' e lo configura senza una password.",
+     "testo": "Questo comando crea un nuovo utente sul server chiamato 'giulia'. È necessario per avere un account dedicato alla nuova collega.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo install -d -m 700 -o giulia -g giulia /home/giulia/.ssh",
      "titolo": "Creazione directory SSH sicura",
-     "testo": "Viene creata la directory `.ssh` nella cartella utente di 'giulia' e viene impostato un permesso di accesso molto restrittivo.",
+     "testo": "Questo comando crea la directory `.ssh` nella cartella utente e imposta permessi molto restrittivi. Questa directory è fondamentale per la sicurezza delle chiavi SSH.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsempioInventatoSoloPerLaProva giulia@portatile' | sudo tee /home/giulia/.ssh/authorized_keys",
      "titolo": "Aggiunta chiave SSH autorizzata",
-     "testo": "Questa riga aggiunge la chiave pubblica SSH della collega al file di autorizzazione, permettendole di accedere al server.",
+     "testo": "Questo comando inserisce la chiave pubblica SSH della collega nel file di autorizzazione. Questo permette al server di accettare la connessione da quella specifica chiave.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo chown giulia:giulia /home/giulia/.ssh/authorized_keys",
-     "titolo": "Modifica proprietà file chiavi",
-     "testo": "Viene modificata la proprietà del file delle chiavi per assicurarsi che l'utente 'giulia' sia il proprietario.",
+     "titolo": "Impostazione proprietà file chiavi",
+     "testo": "Questo comando imposta il proprietario del file delle chiavi come l'utente 'giulia'. Questo assicura che solo l'utente possa gestire le sue chiavi.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo chmod 600 /home/giulia/.ssh/authorized_keys",
      "titolo": "Impostazione permessi file chiavi",
-     "testo": "Vengono impostati permessi stretti sul file delle chiavi, garantendo che solo l'utente possa leggerlo e scriverci su di esso.",
+     "testo": "Questo comando imposta i permessi del file delle chiavi a 600. Questo protegge il file rendendolo leggibile e modificabile solo dal proprietario.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo ls -la /home/giulia/.ssh",
-     "titolo": "Controllo directory SSH finale",
-     "testo": "Questo comando visualizza il contenuto della directory `.ssh` per confermare che la struttura sia stata creata correttamente.",
+     "titolo": "Verifica struttura directory SSH",
+     "testo": "Questo comando mostra il contenuto e i permessi della directory `.ssh`. Serve a verificare che la struttura creata sia corretta e che i permessi siano stati impostati come previsto.",
      "tipo": true,
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     }
    ]
   },
   {
    "id": "copia-database",
-   "secondi": 30.7,
+   "secondi": 29.1,
    "titolo": "Copia e Verifica del Database PostgreSQL",
    "obiettivo": "Questa guida ti mostra come eseguire una copia completa del database e come verificare che il file di backup sia corretto e valido.",
    "tema": true,
@@ -278,8 +260,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "export PGPASSWORD=‹segreto›",
@@ -289,8 +270,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo install -d -o $USER /srv/copie",
@@ -300,8 +280,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "pg_dump -h localhost -U negozio -Fc negozio -f /srv/copie/negozio.dump",
@@ -311,8 +290,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "ls -lh /srv/copie/negozio.dump",
@@ -333,14 +311,13 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     }
    ]
   },
   {
    "id": "servizio-app",
-   "secondi": 32.2,
+   "secondi": 30.9,
    "titolo": "Tenere Attivo un'Applicazione Node con Systemd",
    "obiettivo": "Questa guida ti mostra come configurare e avviare un'applicazione Node utilizzando systemd. Alla fine, potrai assicurarti che il tuo server rimanga sempre attivo e funzionante.",
    "tema": true,
@@ -354,8 +331,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "ls /srv/app",
@@ -365,8 +341,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "cd /srv/app && npm ci --omit=dev",
@@ -376,8 +351,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo nano /etc/systemd/system/app.service",
@@ -387,8 +361,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo systemctl daemon-reload",
@@ -398,8 +371,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "sudo systemctl enable --now app",
@@ -409,8 +381,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "systemctl is-active app",
@@ -420,8 +391,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "journalctl -u app -n 2 --no-pager",
@@ -431,8 +401,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "curl -sI http://localhost:3000 | head -1",
@@ -453,14 +422,13 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     }
    ]
   },
   {
    "id": "sito-lento",
-   "secondi": 31.9,
+   "secondi": 29.2,
    "titolo": "Capire perché il sito web è lento",
    "obiettivo": "Questa guida ti aiuta a analizzare lo stato del server e identificare le cause della lentezza del sito. L'obiettivo è trovare il problema e verificare se la soluzione è efficace.",
    "tema": true,
@@ -474,8 +442,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "tail -n 3 /var/log/nginx/access.log",
@@ -485,8 +452,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "ps aux --sort=-%cpu | head -3",
@@ -507,8 +473,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "cat /etc/motd",
@@ -518,8 +483,7 @@
      "parole": true,
      "breve": true,
      "lingua": true,
-     "giudizio": "buono",
-     "nota": ""
+     "giudizio": "buono"
     },
     {
      "cmd": "uptime",

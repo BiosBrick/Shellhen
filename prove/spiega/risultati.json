@@ -41,8 +41,8 @@
     ],
     "dropped": 0
    },
-   "giudizio": "utile",
-   "nota": "La terza causa è falsa: il file non è chiuso a tutti."
+   "giudizio": "in parte",
+   "nota": "La terza causa è falsa: il file non è chiuso a tutti. Il secondo comando è quello di prima, ma dice di usare sudo."
   },
   {
    "id": "disco-pieno",
@@ -377,8 +377,8 @@
     ],
     "dropped": 0
    },
-   "giudizio": "utile",
-   "nota": "La terza causa darebbe un errore diverso."
+   "giudizio": "in parte",
+   "nota": "La terza causa è sbagliata: con il servizio fermo l'errore sarebbe diverso."
   },
   {
    "id": "node-modulo",
@@ -414,8 +414,8 @@
     ],
     "dropped": 0
    },
-   "giudizio": "utile",
-   "nota": "La seconda causa non c'entra."
+   "giudizio": "in parte",
+   "nota": "La seconda causa non c'entra: il file è stato trovato. Anche il terzo comando cerca lì."
   },
   {
    "id": "node-porta",

@@ -6,6 +6,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { save } from "@tauri-apps/plugin-dialog";
 import { ai, ask, unfit, useModel } from "./ai";
 import { bytes } from "./api";
+import { inert } from "./causes";
 import { openSettings } from "./preferences";
 import SYSTEM from "./prompt.txt?raw";
 // Il compito è ripetuto in fondo ai dati: una risposta del server non deve cambiarlo.
@@ -64,7 +65,7 @@ export async function write(r: Recording, wish: string, onStep: (done: number, a
     const names = mine.map((_, n) => String(n + 1));
     const schema = object({ comandi: object(Object.fromEntries(names.map((n) => [n, object({ effetto: text, tipo: KIND, titolo: text })]))) });
     const answer = await ask<{ comandi: Record<string, { effetto: string; tipo: string; titolo: string }> }>(
-      fill(SYSTEM), DATA.replace("{prima}", () => before).replace("{comandi}", () => group.join("\n\n")), schema,
+      fill(SYSTEM), inert(DATA.replace("{prima}", () => before).replace("{comandi}", () => group.join("\n\n"))), schema,
       (t) => onStep(Math.min(all, steps.length + (t.match(/"titolo"/g)?.length ?? 0)), all));
     mine.forEach((a, n) => {
       const x = answer.comandi[names[n]];
@@ -73,7 +74,7 @@ export async function write(r: Recording, wish: string, onStep: (done: number, a
     onStep(steps.length, all);
   }
   const top = await ask<{ titolo: string; obiettivo: string }>(fill(SYSTEM_TITLE),
-    steps.map((s, n) => `${n + 1}. ${s.title}: ${s.text}`).join("\n").slice(0, 14000), object({ titolo: text, obiettivo: text }));
+    inert(steps.map((s, n) => `${n + 1}. ${s.title}: ${s.text}`).join("\n").slice(0, 14000)), object({ titolo: text, obiettivo: text }));
   return { title: top.titolo.trim(), goal: top.obiettivo.trim(), by: "ai", made: Date.now(), steps };
 }
 

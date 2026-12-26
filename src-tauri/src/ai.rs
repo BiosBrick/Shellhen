@@ -27,7 +27,7 @@ const LOAD: Duration = Duration::from_secs(if GPU { 60 } else { 240 });
 const ANSWER: Duration = Duration::from_secs(if GPU { 600 } else { 2400 });
 
 /// Dalla velocità di lettura ai secondi per una guida di dieci comandi. Su un Mac con M5 Pro, che legge
-/// 254 GB al secondo, ne servono 25 con la scheda grafica e 32 senza: qui sono raddoppiati, perché altrove
+/// 254 GB al secondo, ne servono circa 25 con la scheda grafica e 32 senza: qui sono raddoppiati, perché altrove
 /// la stima è solo un'idea e deve sbagliare per eccesso.
 const GUIDE_GPU: f64 = 12_600.0;
 const GUIDE_CPU: f64 = 16_400.0;
@@ -75,20 +75,19 @@ impl Machine {
 fn reading(threads: usize, time: Duration) -> f64 {
     // Ogni filo ha 32 MB suoi: insieme non stanno nella memoria veloce del processore.
     const LEN: usize = 32 << 17;
-    let ready = std::sync::Barrier::new(threads);
-    let one = |seed: usize| {
-        let data: Vec<u64> = (0..LEN as u64).map(|x| x ^ seed as u64).collect();
-        ready.wait();
+    // Si prepara prima: così i fili partono insieme senza aspettarsi, e uno che non parte non blocca gli altri.
+    let data: Vec<u64> = (0..(LEN * threads) as u64).collect();
+    let one = |mine: &[u64]| {
         let (from, mut turns) = (std::time::Instant::now(), 0);
         while turns == 0 || from.elapsed() < time {
-            std::hint::black_box(std::hint::black_box(&data).iter().fold(0u64, |a, x| a.wrapping_add(*x)));
+            std::hint::black_box(std::hint::black_box(mine).iter().fold(0u64, |a, x| a.wrapping_add(*x)));
             turns += 1;
         }
         (turns * LEN * 8) as f64 / from.elapsed().as_secs_f64() / 1e9
     };
     let one = &one;
     std::thread::scope(|s| {
-        let all: Vec<_> = (0..threads).map(|i| s.spawn(move || one(i))).collect();
+        let all: Vec<_> = data.chunks(LEN).map(|mine| s.spawn(move || one(mine))).collect();
         all.into_iter().map(|t| t.join().unwrap_or(0.0)).sum()
     })
 }

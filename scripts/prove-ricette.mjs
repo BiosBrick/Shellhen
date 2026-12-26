@@ -187,6 +187,13 @@ test("la password data a una ricetta è coperta ovunque", () => {
   typedSecrets.clear();
 });
 
+test("un'opzione senza valore non copre la parola dopo", () => {
+  const cmd = (c) => mask([{ cmd: c, out: [], at: 0, keep: true }]).acts[0].cmd;
+  for (const c of ["sudo adduser --disabled-password --gecos '' giulia", "docker login --password-stdin registro.example"]) assert.equal(cmd(c), c);
+  assert.equal(cmd("x --password-stdin --password tramonto58"), "x --password-stdin --password ‹segreto›");
+  assert.equal(cmd("x --password --tramonto58"), "x --password ‹segreto›");
+});
+
 test("una riga fatta apposta non blocca l'app", () => {
   const hide = censor();
   const start = performance.now();

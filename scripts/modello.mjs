@@ -60,7 +60,7 @@ export async function start({ engine, model, cpu }) {
     r.end(body && JSON.stringify(body));
   });
   for (let i = 0; !(await call("GET", "/health").then(() => true, () => false)); i++) {
-    if (child.exitCode !== null || i > 1200) throw new Error("Il motore non è partito.");
+    if (child.exitCode !== null || child.signalCode || i > 1200) throw new Error("Il motore non è partito.");
     await new Promise((r) => setTimeout(r, 200));
   }
   const sum = { prompt_n: 0, prompt_ms: 0, predicted_n: 0, predicted_ms: 0 };
