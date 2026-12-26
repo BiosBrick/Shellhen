@@ -22,7 +22,7 @@ Chi vince lascia un segno, `/run/shellhen-ritorno-tenuto.*` oppure `-tornato.*`.
 ## Perché regge
 
 - Ritorno e modifica sono servizi di systemd, non figli della connessione: continuano se cade la linea, si chiude l'app o si spegne questo computer.
-- Finito il lavoro la cartella si elimina, insieme al segno se l'app è riuscita a leggerlo, e i servizi temporanei spariscono da soli. Se il ripristino non riesce la copia resta in `/run/shellhen-ritorno-guasto.*`, e l'app lo dice.
+- Finito il lavoro la cartella si elimina, insieme al segno se l'app è riuscita a leggerlo; altrimenti il segno si toglie da solo dopo un'ora, più di quanto l'app possa aspettare. I servizi temporanei spariscono da soli. Se non si riesce a programmare la pulizia del segno l'esito non cambia: lo toglie la prossima modifica sicura, o un riavvio. Se il ripristino non riesce la copia resta in `/run/shellhen-ritorno-guasto.*`, e l'app lo dice.
 - Una modifica alla volta per server.
 
 ## Che cosa torna com'era
@@ -40,3 +40,8 @@ Chi vince lascia un segno, `/run/shellhen-ritorno-tenuto.*` oppure `-tornato.*`.
 - Se il **server** si riavvia prima della conferma, il ritorno si perde insieme a `/run`.
 - Non tornano da soli: gli ipset, le regole di `ip rule`, le tabelle di rotte secondarie, i pacchetti installati e ciò che un comando cambia fuori dalle aree elencate.
 - Se cambia l'indirizzo del server la connessione nuova non lo trova, e tutto torna com'era. Per una porta SSH diversa si indica quella da provare.
+
+## Le prove
+
+- `src-tauri/tests/sicura.rs`: un `sshd` vero, ma systemd, firewall, rete e sudo finti. Gira ovunque con `cargo test`.
+- `src-tauri/tests/sicura_vera.rs`: tutto vero, su Ubuntu 22.04. Una regola di iptables, una di nftables e un `sshd_config` che chiudono fuori, con l'app che aspetta e con l'app che si ferma. Cambia il firewall, quindi non parte senza `SHELLHEN_PROVA_VERA=cambia-questo-computer`: la lancia `.github/workflows/modifica-sicura.yml`, su una macchina che poi si butta. Debian, la famiglia Red Hat, ufw, firewalld e la rete non hanno ancora una prova così.

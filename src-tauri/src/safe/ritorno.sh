@@ -5,5 +5,5 @@ systemctl stop shellhen-modifica.service
 systemctl stop $U.timer
 put || { sleep 2; put; }
 } >"$D/registro" 2>&1 </dev/null
-if [ $? = 0 ]; then : >"$D-tornato.$id"; rm -rf "$D"; else mv "$D" "$D-guasto.$id"; fi
+if [ $? = 0 ]; then mark tornato; rm -rf "$D"; else mv "$D" "$D-guasto.$id"; fi
 exit 0

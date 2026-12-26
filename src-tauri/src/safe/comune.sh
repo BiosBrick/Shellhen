@@ -5,6 +5,12 @@ U=shellhen-ritorno
 P=$D/pronto.$id
 has() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '%s\n' "$@"; exit 0; }
+# Dice com'è finita. Se nessuna app torna a leggerlo il segno se ne va da solo; e se il timer
+# non parte non cambia nulla: ci pensa la prossima modifica.
+mark() {
+: >"$D-$1.$id"
+systemd-run --quiet --collect --unit=shellhen-segno-$id --on-active=$last rm -f "$D-$1.$id" >/dev/null 2>&1 </dev/null || :
+}
 on() { systemctl is-active --quiet "$1"; }
 # Il contenuto di un file, o di tutti quelli di una cartella.
 tree() {
