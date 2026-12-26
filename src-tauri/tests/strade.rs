@@ -333,6 +333,8 @@ struct Plugged {
     dir: tempfile::TempDir,
     library: PathBuf,
     now: Arc<Mutex<Now>>,
+    /// `ssh-keygen` e il suo aiutante.
+    programs: Mutex<(PathBuf, PathBuf)>,
 }
 
 #[derive(Default)]
@@ -425,7 +427,7 @@ impl Plugged {
             let out = Command::new(system_keygen()).args(["-q", "-t", "ed25519-sk", "-N", "", "-w"]).arg(&library).arg("-f").arg(d.join("tentativo")).stdin(Stdio::null()).output().unwrap();
             if out.status.success() {
                 now.lock().unwrap().pins.clear();
-                return Some(Plugged { dir, library, now });
+                return Some(Plugged { dir, library, now, programs: Mutex::new((system_keygen(), env!("CARGO_BIN_EXE_shellhen").into())) });
             }
             said = String::from_utf8_lossy(&out.stderr).trim().to_string();
             // Un altro errore è della prova, e deve farla fallire.
@@ -455,7 +457,8 @@ impl Plugged {
             let pin = left.lock().unwrap().pop();
             Box::pin(async move { pin.map(|p| Answer { values: vec![p], remember: false }) }) as _
         });
-        let tools = Tools { keygen: system_keygen(), provider: Some(self.library.clone()), helper: env!("CARGO_BIN_EXE_shellhen").into() };
+        let (keygen, helper) = self.programs.lock().unwrap().clone();
+        let tools = Tools { keygen, provider: Some(self.library.clone()), helper };
         let touch = |on| touches.lock().unwrap().push(on);
         let r = enroll::create(&tools, &self.path("chiavi"), name, kind, passphrase, &ask, &touch, stop).await;
         let asked = std::mem::take(&mut *asks.lock().unwrap());
@@ -554,6 +557,36 @@ async fn chiave_creata_in_un_dispositivo_e_usata() {
         assert!(failed(s.touching(session).await.0).contains("Il dispositivo di sicurezza non ha firmato"));
         p.set(|n| n.gone = false);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chiave_in_un_dispositivo_quando_l_aiutante_non_va() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(p) = Plugged::new() else { return };
+    let (_go, mut stop) = watch::channel(false);
+    let script = |name: &str, text: String| {
+        std::fs::write(p.path(name), text).unwrap();
+        std::fs::set_permissions(p.path(name), std::fs::Permissions::from_mode(0o700)).unwrap();
+        p.path(name)
+    };
+    // Senza risposta ssh-keygen farebbe una chiave aperta a tutti, senza dirlo.
+    p.programs.lock().unwrap().1 = script("muto", "#!/bin/sh\nexit 1\n".into());
+    assert!(p.create("k", "ed25519", "frase", &[], &mut stop).await.0.unwrap_err().contains("non ha messo la passphrase"));
+    assert!(p.files().is_empty());
+
+    // Aggiornato da aperto: il dispositivo non riceve PIN vuoti.
+    p.set(|n| n.pins.clear());
+    p.programs.lock().unwrap().1 = p.path("shellhen (deleted)");
+    assert!(p.create("k", "ed25519", "", &[], &mut stop).await.0.unwrap_err().contains("aggiornato"));
+    assert!(p.now.lock().unwrap().pins.is_empty());
+
+    // Una domanda mai vista ferma ssh-keygen prima che il silenzio gli valga come risposta.
+    let went = p.path("avanti");
+    let odd = script("strano", format!("#!/bin/sh\n\"$SSH_ASKPASS\" 'Codice?'\necho > '{}'\n", went.display()));
+    *p.programs.lock().unwrap() = (odd, env!("CARGO_BIN_EXE_shellhen").into());
+    assert!(p.create("k", "ed25519", "", &[], &mut stop).await.0.unwrap_err().contains("Codice?"));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!went.exists());
 }
 
 #[tokio::test(flavor = "multi_thread")]

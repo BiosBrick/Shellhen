@@ -16,7 +16,7 @@ Quello compreso in macOS non sa parlare con questi dispositivi. Con [Homebrew](h
 brew install openssh
 ```
 
-Su Linux serve OpenSSH 8.4 o successivo, su Windows 8.9 o successivo.
+Su Linux serve OpenSSH 8.4 o successivo, con il suo programma `ssh-sk-helper`, che in alcune distribuzioni è un pacchetto a parte. Su Windows serve 8.9 o successivo.
 
 > Quando qualcosa va storto non resta nessun file a metà, e le chiavi che hai già non vengono toccate.
 

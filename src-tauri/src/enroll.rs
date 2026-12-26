@@ -95,7 +95,8 @@ pub async fn speaks(program: &Path) -> bool {
     c.args(["-q", "-t", "ed25519-sk", "-N", "", "-O", "device=/nonexistent", "-f"]).arg(dir.0.join("k"));
     let Ok(Ok(out)) = tokio::time::timeout(PATIENCE, c.output()).await else { return false };
     let said = String::from_utf8_lossy(&out.stderr);
-    ![r"No FIDO SecurityKeyProvider", r"unknown key type", r"not enabled", r"disabled at compile"].iter().any(|s| said.contains(s))
+    // L'ultimo: manca ssh-sk-helper, che in certi Linux è un pacchetto a parte.
+    ![r"No FIDO SecurityKeyProvider", r"unknown key type", r"not enabled", r"disabled at compile", r"helper exited"].iter().any(|s| said.contains(s))
 }
 
 fn unable() -> String {
@@ -125,7 +126,7 @@ pub async fn tools() -> Res<Tools> {
 
 // ---- la creazione ----
 
-/// Che cosa vuole sapere `ssh-keygen`. Il resto, come il permesso di sovrascrivere, non ha risposta.
+/// Che cosa vuole sapere `ssh-keygen`. A ogni altra domanda ci si ferma: il silenzio per lui è una risposta vuota.
 #[derive(Debug, PartialEq)]
 enum Wants {
     Pin,
@@ -190,6 +191,10 @@ pub async fn create(t: &Tools, dir: &Path, name: &str, kind: &str, passphrase: &
     }
     // Prima di far toccare il dispositivo per niente.
     keys::free(dir, name)?;
+    // Su Linux, dopo un aggiornamento, il programma acceso non è più al suo posto.
+    if !t.helper.is_file() {
+        return Err("Shellhen è stato aggiornato mentre era aperto: chiudilo, riaprilo e riprova".into());
+    }
     let temp = Temp::new()?;
     let made = temp.0.join("key");
     let mut gate = gate::open(&temp.0)?;
@@ -219,7 +224,11 @@ pub async fn create(t: &Tools, dir: &Path, name: &str, kind: &str, passphrase: &
                         let mut prompt = String::new();
                         let read = async { BufReader::new(&mut *c).take(4096).read_line(&mut prompt).await };
                         let heard = tokio::time::timeout(PATIENCE, read).await.is_ok_and(|r| r.is_ok());
-                        let answer = match wants(&prompt).filter(|_| heard) {
+                        if !heard || prompt.is_empty() {
+                            held = None;
+                            continue;
+                        }
+                        let answer = match wants(&prompt) {
                             Some(Wants::Pin) => {
                                 touch(false);
                                 let p = pin(ask, asked).await.ok_or("Interrotto")?;
@@ -230,10 +239,7 @@ pub async fn create(t: &Tools, dir: &Path, name: &str, kind: &str, passphrase: &
                                 touch(false);
                                 Zeroizing::new(passphrase.to_string())
                             }
-                            None => {
-                                held = None;
-                                continue;
-                            }
+                            None => return Err(format!("ssh-keygen ha chiesto qualcosa che Shellhen non conosce, e la creazione si è fermata: {}", prompt.trim())),
                         };
                         // Se intanto se n'è andato lo dirà ssh-keygen.
                         let _ = c.write_all(answer.as_bytes()).await;
@@ -276,6 +282,10 @@ pub async fn create(t: &Tools, dir: &Path, name: &str, kind: &str, passphrase: &
     if keys::device_public(&made).is_none() {
         return Err(why(&said));
     }
+    // Se l'aiutante non parte, ssh-keygen prende la passphrase per vuota e non lo dice.
+    if !passphrase.is_empty() && !russh::keys::PrivateKey::from_openssh(private.as_bytes()).map_err(err)?.is_encrypted() {
+        return Err("ssh-keygen non ha messo la passphrase alla chiave, che quindi non è stata salvata: serve OpenSSH 8.4 o successivo".into());
+    }
     keys::place(dir, name, &private, &public)
 }
 
@@ -308,6 +318,7 @@ mod tests {
         };
         assert!(!speaks(&fake("apple", "No FIDO SecurityKeyProvider specified")).await);
         assert!(!speaks(&fake("vecchio", "unknown key type ed25519-sk")).await);
+        assert!(!speaks(&fake("a-meta", "reap_helper: helper exited with non-zero exit status")).await);
         assert!(speaks(&fake("completo", "Key enrollment failed: device not found")).await);
         assert!(!speaks(&dir.path().join("manca")).await);
         assert_eq!(why("No FIDO SecurityKeyProvider specified\nKey enrollment failed: invalid format"), unable());
