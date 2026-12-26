@@ -26,7 +26,7 @@ Cambiano insieme, perché mescolarli darebbe qualcosa che nessuno ha scritto: in
 
 ### Che cosa chiede un sì
 
-Le modifiche normali passano da sole se il file è in una cartella. Si fermano e si mostrano: i conflitti, le eliminazioni, i comandi che partono connettendosi, l'inoltro dell'agent, X11, i metodi vecchi, una connessione S3, WebDAV o FTP in chiaro, gli appunti condivisi con un Desktop remoto e il suo programma esterno, un'identità di qui su un server nuovo, un cambio di indirizzo o di strada (jump host e proxy, anche quelli della cartella), l'uscita dalla produzione. Con un cambio di indirizzo o di strada la password salvata si toglie.
+Le modifiche normali passano da sole se il file è in una cartella. Si fermano e si mostrano: i conflitti, le eliminazioni, i comandi che partono connettendosi, l'inoltro dell'agent, X11, i metodi vecchi, una connessione S3, WebDAV o FTP in chiaro, gli appunti condivisi con un Desktop remoto, il suo suono e il suo programma esterno, un'identità di qui su un server nuovo, un cambio di indirizzo o di strada (jump host e proxy, anche quelli della cartella), l'uscita dalla produzione. Con un cambio di indirizzo o di strada la password salvata si toglie.
 
 Se una password di qui non era ancora stata confrontata con il file, per esempio perché **Anche le password** si accende dopo, e nel file ce n'è un'altra, si chiede quale vale.
 

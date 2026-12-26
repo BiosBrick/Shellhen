@@ -7,6 +7,7 @@ export const UI: Record<string, string> = {
   // Desktop remoto
   "Dove si apre": "Where it opens",
   "{0}: il server potrà leggere gli appunti di questo computer, e scriverli": "{0}: the server will be able to read and change this computer's clipboard",
+  "{0}: il suono del server si sentirà qui": "{0}: the sound of the server will play here",
   "{0}: si apre con il programma del sistema, non in una scheda": "{0}: opens with the system program, not in a tab",
   "In una scheda": "In a tab",
   "Programma del sistema": "System program",

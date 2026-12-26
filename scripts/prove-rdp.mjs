@@ -160,11 +160,12 @@ function piece(rate, channels, values) {
 
 /** Gli altoparlanti finti: `log` è ciò che si sentirebbe, e quando. */
 function speakers() {
-  const all = { log: [], open: 0, made: 0, now: 0 };
+  const all = { log: [], open: 0, made: 0, now: 0, state: "suspended", fixed: 0 };
   globalThis.AudioContext = class {
-    constructor({ sampleRate }) { this.sampleRate = sampleRate; all.open++; all.made++; }
+    constructor({ sampleRate }) { this.sampleRate = all.fixed || sampleRate; all.open++; all.made++; }
+    get state() { return all.state; }
     get currentTime() { return all.now; }
-    async resume() {}
+    async resume() { all.state = "running"; }
     async close() { all.open--; }
     createBuffer(channels, length, rate) { const planes = []; return { planes, duration: length / rate, copyToChannel: (p, c) => { planes[c] = [...p]; } }; }
     createBufferSource() { return { connect() {}, start(at) { all.log.push({ at, planes: this.buffer.planes, end: at + this.buffer.duration }); } }; }
@@ -202,6 +203,21 @@ test("i pezzi di suono si attaccano, e la fila resta corta", () => {
   assert.deepEqual([out.made, out.open], [2, 1]);
   s.stop(); s.stop();
   assert.equal(out.open, 0);
+});
+
+test("il suono riparte se il sistema lo ferma, e non riapre gli altoparlanti a ogni pezzo", () => {
+  const out = speakers();
+  // Altoparlanti che tengono la loro frequenza.
+  out.fixed = 48000;
+  const s = new heard.Speaker();
+  s.play(piece(8000, 1, [1]));
+  assert.equal(out.state, "running");
+  for (const state of ["suspended", "interrupted"]) {
+    out.state = state;
+    s.play(piece(8000, 1, [1]));
+    assert.equal(out.state, "running");
+  }
+  assert.deepEqual([out.made, out.log.length], [1, 3]);
 });
 
 /** La scheda del desktop, con un motore e una pagina finti. */

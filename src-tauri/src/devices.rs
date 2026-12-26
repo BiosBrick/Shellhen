@@ -509,7 +509,7 @@ fn overlay(kind: &str, x: &Value, item: &Item, was: Option<&BTreeMap<String, Obj
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Warn {
     pub name: String,
-    /// "start", "vars", "proxy", "agent", "x11", "legacy", "plain", "clipboard", "viewer", "socket", "env", "identity" oppure "moved"
+    /// "start", "vars", "proxy", "agent", "x11", "legacy", "plain", "clipboard", "sound", "viewer", "socket", "env", "identity" oppure "moved"
     pub kind: &'static str,
     /// Il comando per intero, l'identità o l'indirizzo nuovo.
     pub text: String,
@@ -555,6 +555,9 @@ fn warnings(old: &Local, new: &Local) -> Vec<Warn> {
         if s.protocol == "rdp" {
             if s.share_clipboard && (moved || !b.share_clipboard) {
                 add("clipboard", String::new());
+            }
+            if s.sound && (moved || !b.sound) {
+                add("sound", String::new());
             }
             if s.viewer == "system" && (moved || b.viewer != s.viewer) {
                 add("viewer", String::new());

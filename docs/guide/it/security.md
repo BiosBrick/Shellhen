@@ -71,8 +71,8 @@ Questa pagina dice da che cosa Shellhen cerca di proteggerti, dove sono i confin
 - Un tunnel importato non parte da solo con l'app: si apre quando usi la sua connessione.
 - Un comando per il proxy, che gira su questo computer, parte solo dopo che l'hai letto per intero e approvato.
 - Una ricetta importata si esegue solo dopo averla letta.
-- Il file con gli stessi dati per più computer è cifrato con la tua passphrase, che resta con le password salvate. Le password e le chiavi segrete ci entrano solo se lo scegli, e quale voce usare di un gestore di password non ci entra mai. Ciò che arriva da un altro computer e può eseguire comandi, spostare un server, cambiare la strada per raggiungerlo, collegarsi in chiaro, condividere gli appunti o abbassare un controllo aspetta il tuo sì.
-- Dal catalogo della squadra si prende solo dove sono i server. Comandi, chiavi, tunnel, inoltro dell'agent, metodi vecchi, appunti condivisi e connessioni in chiaro si ignorano, e ogni aggiornamento si mostra prima.
+- Il file con gli stessi dati per più computer è cifrato con la tua passphrase, che resta con le password salvate. Le password e le chiavi segrete ci entrano solo se lo scegli, e quale voce usare di un gestore di password non ci entra mai. Ciò che arriva da un altro computer e può eseguire comandi, spostare un server, cambiare la strada per raggiungerlo, collegarsi in chiaro, condividere gli appunti, far sentire il suono o abbassare un controllo aspetta il tuo sì.
+- Dal catalogo della squadra si prende solo dove sono i server. Comandi, chiavi, tunnel, inoltro dell'agent, metodi vecchi, appunti condivisi, suono e connessioni in chiaro si ignorano, e ogni aggiornamento si mostra prima.
 - Se scegli un comando come sorgente del catalogo, parte su questo computer solo dopo la tua conferma e quando controlli tu.
 - I collegamenti `ssh://` e `sftp://` sono spenti. Se li accendi possono portare solo un indirizzo, e Shellhen chiede sempre prima di connettersi.
 

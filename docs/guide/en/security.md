@@ -71,8 +71,8 @@ This page says what Shellhen tries to protect you from, where the borders are an
 - An imported tunnel does not start on its own with the app: it opens when you use its connection.
 - A proxy command, which runs on this computer, starts only after you have read it in full and approved it.
 - An imported recipe runs only after you have read it.
-- The file with the same data for several computers is encrypted with your passphrase, which stays with the saved passwords. Passwords and secret keys go into it only if you choose so, and which item to use from a password manager never does. Whatever comes from another computer and can run commands, move a server, change the way to reach it, connect in the clear, share the clipboard or lower a check waits for your yes.
-- From the team catalog only where the servers are is taken. Commands, keys, tunnels, agent forwarding, old methods, shared clipboards and connections in the clear are ignored, and every update is shown first.
+- The file with the same data for several computers is encrypted with your passphrase, which stays with the saved passwords. Passwords and secret keys go into it only if you choose so, and which item to use from a password manager never does. Whatever comes from another computer and can run commands, move a server, change the way to reach it, connect in the clear, share the clipboard, play sound or lower a check waits for your yes.
+- From the team catalog only where the servers are is taken. Commands, keys, tunnels, agent forwarding, old methods, shared clipboards, sound and connections in the clear are ignored, and every update is shown first.
 - If you choose a command as the source of the catalog, it runs on this computer only after you confirm it and when you check.
 - `ssh://` and `sftp://` links are off. If you turn them on they can carry only an address, and Shellhen always asks before connecting.
 

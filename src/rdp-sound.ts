@@ -19,15 +19,19 @@ export function samples(m: ArrayBuffer): { rate: number; planes: Float32Array<Ar
 
 export class Speaker {
   private audio: AudioContext | null = null;
+  private rate = 0;
   /** Quando finisce ciò che è già in fila. */
   private end = 0;
 
   play(m: ArrayBuffer) {
     const s = samples(m);
     if (!s) return;
-    if (this.audio?.sampleRate !== s.rate) this.stop();
+    if (this.rate !== s.rate) this.stop();
     // Alla stessa frequenza del server: cambiarla un pezzo alla volta si sentirebbe a ogni giunta.
-    if (!this.audio) void (this.audio = new AudioContext({ sampleRate: s.rate })).resume();
+    this.audio ??= new AudioContext({ sampleRate: s.rate });
+    this.rate = s.rate;
+    // Il sistema può fermarlo, per esempio con la sospensione: senza questo resterebbe zitto per sempre.
+    if (this.audio.state !== "running") void this.audio.resume().catch(() => {});
     const now = this.audio.currentTime;
     if (this.end - now > AHEAD) return;
     const sound = this.audio.createBuffer(s.planes.length, s.planes[0].length, s.rate);
