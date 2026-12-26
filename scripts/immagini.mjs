@@ -1,15 +1,15 @@
-// Le immagini delle pagine d'aiuto, fatte nel browser con dati inventati: non serve compilare l'app.
-//   npm run immagini                rifà le immagini in docs/guide, poi controlla l'aiuto
-//   npm run immagini -- --verifica  controlla soltanto: pagine leggibili, errori che portano alla loro pagina
+// The images of the help pages, made in the browser with invented data: no need to build the app.
+//   npm run immagini                makes the images in docs/guide again, then checks the help
+//   npm run immagini -- --verifica  writes nothing: every screen can still be reached, pages are readable, errors lead to their page
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { audit, auditFocus } from "../prove/accesso.mjs";
 import { stage } from "../prove/velocita/pagina.mjs";
 
 const only = process.argv.includes("--verifica");
 const en = readFileSync("src/en.ts", "utf8");
-/** Il testo sullo schermo nella lingua scelta: la chiave è quella italiana. */
+/** The text on screen in the chosen language: the key is the Italian one. */
 const word = (lang, text) => {
   if (lang === "it") return text;
   const m = en.match(new RegExp(`"${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&")}": "([^"]+)"`));
@@ -20,7 +20,7 @@ const word = (lang, text) => {
 const data = readFileSync(new URL("../prove/guida/motore-finto.js", import.meta.url), "utf8");
 let s;
 
-/** Una scheda con i gesti che servono, nella lingua scelta. */
+/** A tab with the gestures we need, in the chosen language. */
 async function start(lang) {
   const page = await s.open(`#${lang}`);
   await page.call("Emulation.setDeviceMetricsOverride", { width: 1160, height: 680, deviceScaleFactor: 1.5, mobile: false });
@@ -40,7 +40,7 @@ async function start(lang) {
   return { ...page, see, click, t: (text) => word(lang, text) };
 }
 
-/** Ogni immagine: come arrivare alla schermata, e quale parte tenere. */
+/** Each image: how to reach the screen, and which part to keep. */
 const SCENES = {
   "upload-site": async (p) => {
     await p.click("#home .conn", p.t("Sito del negozio"));
@@ -80,26 +80,34 @@ const SCENES = {
   },
 };
 
-/** I nomi delle connessioni sono dati inventati, non testi dell'app. */
+/** Connection names are invented data, not texts of the app. */
 const NAMES = { "Sito del negozio": "Shop website", "Server del database": "Database server" };
 
+/** Walks through every scene. With --verifica it stops before the picture and leaves the files alone. */
 async function images(lang) {
+  assert.deepEqual(readdirSync(`docs/guide/${lang}`).filter((n) => n.endsWith(".webp")).sort(), Object.keys(SCENES).map((n) => `${n}.webp`).sort(), `${lang}: one scene for each image`);
   for (const [name, go] of Object.entries(SCENES)) {
     const p = await start(lang);
     p.t = (text) => (lang === "en" && NAMES[text]) || word(lang, text);
     const part = await go(p);
     await wait(600);
-    // Un errore del motore finto finirebbe nell'immagine senza che nessuno se ne accorga.
+    // An error from the fake engine would end up in the image without anyone noticing.
     assert.deepEqual(await p.run(() => [...document.querySelectorAll(".toast.error")].map((t) => t.textContent)), [], `${lang}/${name}`);
     const clip = part && (await p.run((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; }, part));
+    if (only) {
+      assert.ok(!clip || (clip.width > 0 && clip.height > 0), `${lang}/${name}: nothing to show`);
+      await p.close();
+      continue;
+    }
     const shot = await p.call("Page.captureScreenshot", { format: "webp", quality: 82, ...(clip && { clip }) });
     writeFileSync(`docs/guide/${lang}/${name}.webp`, Buffer.from(shot.data, "base64"));
     await p.close();
     console.log(`${lang}/${name}.webp`);
   }
+  if (only) console.log(`${lang}: ${Object.keys(SCENES).length} schermate raggiunte`);
 }
 
-/** L'aiuto si legge, si percorre e si apre dagli errori. */
+/** The help can be read, browsed and opened from errors. */
 async function check(lang) {
   const p = await start(lang);
   const title = () => p.run(() => document.querySelector(".help-page h1")?.textContent);
@@ -109,7 +117,7 @@ async function check(lang) {
   for (const name of pages) {
     await p.click(".help .tape-list button", name);
     assert.equal(await title(), name);
-    // Immagini caricate, niente segni di Markdown rimasti, niente che esca di lato.
+    // Images loaded, no Markdown marks left, nothing sticking out sideways.
     const bad = await p.run(async () => {
       const el = document.querySelector(".help-page");
       await Promise.all([...el.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
@@ -123,13 +131,13 @@ async function check(lang) {
     assert.deepEqual([...(await p.run(audit)), ...(await p.run(auditFocus))], [], `accessibilità, ${theme}`);
   }
   const refused = /^# (.+)/.exec(readFileSync(`docs/guide/${lang}/error-refused.md`, "utf8"))[1];
-  // Da una pagina a un'altra, senza uscire dall'app.
+  // From one page to another, without leaving the app.
   await p.click(".help .tape-list button", pages[0]);
   await p.click(".help-page a", await p.run(() => document.querySelector(".help-page a").textContent));
   assert.notEqual(await title(), pages[0]);
   await p.close();
 
-  // Un accesso che non riesce porta alla sua pagina, dal terminale e dal gestore file.
+  // A sign-in that fails leads to its page, from the terminal and from the file manager.
   for (const [name, view, button] of [["Server del database", ".xterm", ".help-bar button"], ["Sito del negozio", ".commander", ".commander .help-button"]]) {
     const e = await start(lang);
     await e.run(() => { window.guida.refuse = "192.0.2.20:22: Connection refused (os error 61)"; });
@@ -140,7 +148,7 @@ async function check(lang) {
     await e.close();
   }
 
-  // Sopra una domanda l'aiuto è una finestra, e la domanda resta.
+  // On top of a question the help is a window, and the question stays.
   const q = await start(lang);
   q.t = (text) => (lang === "en" && NAMES[text]) || word(lang, text);
   await SCENES["error-host-key"](q);
@@ -153,8 +161,8 @@ async function check(lang) {
   console.log(`${lang}: ${pages.length} pagine, tre errori aperti dal messaggio`);
 }
 
-// Una pagina nuova per i controlli: deve trovare le immagini appena fatte.
-for (const job of only ? [check] : [images, check]) {
+// A new page for the checks: it must find the images just made.
+for (const job of [images, check]) {
   s = await stage("", data);
   try {
     for (const lang of ["it", "en"]) await job(lang);

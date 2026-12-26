@@ -54,9 +54,8 @@ function main() {
   if (!OPTIONS) return without("Questo computer non è tra quelli previsti.");
   const same = (a, b) => a.split("\n").sort().join() === b.split("\n").sort().join();
   if (existsSync(bin) && existsSync(stampFile) && same(readFileSync(stampFile, "utf8"), stamp)) return console.log("Motore AI: già pronto.");
-  // Nei pacchetti ufficiali e su Mac non deve mancare. Chi sviluppa su Linux o Windows può non volerlo,
-  // e su Windows ARM la compilazione non è ancora stata provata: meglio l'app senza motore che niente app.
-  const must = platform === "darwin" || (!!process.env.CI && !(platform === "win32" && arch === "arm64"));
+  // It must never be missing from the official packages or on a Mac. Developers on Linux or Windows may not want it.
+  const must = platform === "darwin" || !!process.env.CI;
   if (!must) {
     try {
       execFileSync("cmake", ["--version"], { stdio: "ignore" });

@@ -9,6 +9,10 @@ You can write in English or Italian.
 
 New here? Read [docs/architecture.md](docs/architecture.md): how the two parts talk, what happens when a connection opens, where to add a command. To run the app from source, see [Development](README.md#development).
 
+## Comments in the code
+
+Write new comments in English. When you change a file whose comments are in Italian, translate them in the same pull request, without touching the code around them. Leave the other files alone: there is no single big rewrite. Texts for people stay in Italian in the code: see [Translations](#translations).
+
 ## Interface tests
 
 `npm run prove` builds a test version of the app and uses it like a person would: new connection, fingerprint, terminal, split, tunnel, reconnection, upload, edit, keyboard only, change of language. It works on macOS and Linux and needs the OpenSSH server (`openssh-server`; on Linux also `sudo mkdir -p /run/sshd`).
@@ -42,7 +46,7 @@ The help is in `docs/guide/it` and `docs/guide/en`, with the same file names. Th
 - Use titles, lists, notes (`>`), `code`, links and images. Nothing else is drawn in the app.
 - A new page also goes in both `index.md`. An error page also goes in `docs/guide/errori.json`, with the messages that open it.
 - `npm run prove:unita` stops on broken links, missing translations, buttons that no longer exist and errors without a page.
-- `npm run immagini` makes the images again, in both languages, in Chrome, Edge or Chromium with invented data. Run it when a screen in the guide changes, and look at the result. Add `-- --verifica` to only check the help.
+- `npm run immagini` makes the images again, in both languages, in Chrome, Edge or Chromium with invented data. Run it when a screen in the guide changes, and look at the result. Add `-- --verifica` to only check: it opens every screen of the guide and every page of the help, and writes no files. GitHub runs it on every pull request. It does not notice an image that has become old: look at them yourself.
 
 If a change touches passwords, keys or data from outside, update `security.md` in both languages. Write only what the code does, and never describe a vulnerability that has not been published.
 

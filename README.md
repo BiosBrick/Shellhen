@@ -122,9 +122,9 @@ Download Shellhen from the [latest release](https://github.com/BiosBrick/Shellhe
 | System | Packages | Status |
 | --- | --- | --- |
 | macOS (Apple Silicon) | `.dmg` | Tested by hand |
-| macOS (Intel) | `.dmg`, from the next version | Built and tested by CI, not yet tested by hand |
+| macOS (Intel) | None yet | CI runs the tests on it but has never produced a package; not yet tested by hand |
 | Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip`, from the next version | Built and tested by CI, not yet tested by hand |
-| Windows (ARM) | `-setup.exe`, `-portable.zip`, from the next version | Built and tested by CI, not yet tested by hand; it may lack the local AI |
+| Windows (ARM) | `-setup.exe`, `-portable.zip`, from the next version | Built and tested by CI, not yet tested by hand; the local AI engine is built and included, but nobody has tried it there |
 | Linux (x64) | `.deb`, `.rpm` | Built and tested by CI, not yet tested by hand |
 | Linux (ARM) | `.deb`, `.rpm`, from the next version | Built and tested by CI, not yet tested by hand |
 

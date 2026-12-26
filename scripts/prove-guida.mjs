@@ -1,4 +1,4 @@
-// Pagine d'aiuto e documenti: collegamenti che funzionano, traduzioni complete, nomi uguali a quelli sullo schermo.
+// Help pages and documents: links that work, complete translations, the same names as on screen.
 //   npm run prove:unita
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -6,7 +6,7 @@ import { posix } from "node:path";
 import test from "node:test";
 import ts from "typescript";
 
-// I collegamenti usano sempre "/", anche su Windows.
+// Links always use "/", on Windows too.
 const { dirname, join } = posix;
 
 const read = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
@@ -22,10 +22,10 @@ const it = load("src/lingue/it.ts");
 const ROOT = "docs/guide";
 const names = (lang) => readdirSync(`${ROOT}/${lang}`).filter((n) => n.endsWith(".md")).sort();
 const page = (lang, name) => parse(read(`${ROOT}/${lang}/${name}`));
-/** Tutte le righe di testo di un blocco. */
+/** All the lines of text of a block. */
 const lines = (b) => (b.kind === "list" ? b.items : b.line ? [b.line] : []);
 const pieces = (blocks, kind) => blocks.flatMap(lines).flat().filter((x) => x.kind === kind);
-/** L'ossatura di una pagina: ciò che deve restare uguale traducendo. */
+/** The skeleton of a page: what must stay the same when translating. */
 const shape = (blocks) => blocks.map((b) => [b.kind, b.level, b.ordered, b.src, b.items?.length, lines(b).flat().filter((x) => x.kind === "link").map((x) => x.to)]);
 
 test("ogni pagina c'è in tutte e due le lingue, con le stesse parti", () => {
@@ -68,47 +68,66 @@ test("immagini: ci sono, hanno una descrizione e servono tutte", () => {
 test("il testo si legge uguale nell'app, su GitHub e su Pages", () => {
   for (const lang of ["it", "en"]) for (const n of names(lang)) {
     const text = read(`${ROOT}/${lang}/${n}`);
-    // Pages interpreta le doppie graffe come istruzioni.
+    // Pages reads double braces as instructions.
     assert.doesNotMatch(text, /\{\{|\{%/, n);
-    // Ciò che il lettore dell'app non conosce si vedrebbe com'è scritto.
+    // What the app's reader does not know would be shown as written.
     for (const b of parse(text)) for (const l of lines(b)) assert.doesNotMatch(l.map((x) => (x.kind === "text" ? x.text : "x")).join(""), /\*\*|`|\]\(|^\||^#|^\s*[-*] |^ +\S|<\w/, `${lang}/${n}`);
     assert.doesNotMatch(text.replace(/^1\. .*(\n\d+\. .*)*/gm, ""), /^\d+\. /m, `${n}: un elenco comincia da 1`);
   }
 });
 
-/** Come GitHub ricava il nome di un titolo. */
+/** How GitHub derives the name of a heading. */
 const anchor = (t) => t.trim().toLowerCase().replace(/<[^>]*>|[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
 const anchors = (path) => new Set([...read(path).replace(/^```[\s\S]*?^```/gm, "").matchAll(/^#{1,6} +(.+)$/gm)].map((m) => anchor(m[1].replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"))));
 
-test("nessun collegamento rotto nei documenti", () => {
-  const all = [...readdirSync(".").filter((n) => n.endsWith(".md")), ...readdirSync("docs").filter((n) => n.endsWith(".md")).map((n) => `docs/${n}`),
-    ...["it", "en"].flatMap((l) => names(l).map((n) => `${ROOT}/${l}/${n}`))];
+/** The file of this repository behind a full address: checked here, without the network. */
+const REPO = /^https:\/\/(?:github\.com\/BiosBrick\/Shellhen\/(?:blob|raw|tree)|raw\.githubusercontent\.com\/BiosBrick\/Shellhen)\/main\/(.+)$/;
+
+function broken(path, source) {
   const bad = [];
-  for (const path of all) {
-    const text = read(path).replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
-    for (const [, a, b] of text.matchAll(/\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"/g)) {
-      const link = a ?? b;
-      if (/^https:\/\//.test(link)) continue;
-      const [file, hash] = link.split("#");
-      const to = file ? join(dirname(path), file) : path;
-      if (!existsSync(to)) bad.push(`${path}: ${link}`);
-      else if (hash && !anchors(to).has(decodeURIComponent(hash))) bad.push(`${path}: ${link}, titolo non trovato`);
-      // La cartella docs può diventare un sito: ciò che sta fuori lì non c'è.
-      else if (path.startsWith("docs/") && !to.startsWith("docs/")) bad.push(`${path}: ${link} esce da docs`);
-    }
+  const text = source.replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
+  // In the .yml files of .github an address stands on its own, without Markdown around it.
+  const links = [...[...text.matchAll(/\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? m[2]), ...(path.endsWith(".yml") ? text.match(/https:\/\/[^\s"'<>)\]]+/g) ?? [] : [])];
+  for (const link of new Set(links)) {
+    const own = REPO.exec(link)?.[1];
+    if (!own && /^https:\/\//.test(link)) continue;
+    const [file, hash] = (own ?? link).split("#");
+    const to = own ? decodeURIComponent(file.split("?")[0]) : file ? join(dirname(path), file) : path;
+    if (!existsSync(to)) bad.push(`${path}: ${link}`);
+    else if (hash && to.endsWith(".md") && !anchors(to).has(decodeURIComponent(hash))) bad.push(`${path}: ${link}, titolo non trovato`);
+    // The docs folder can become a site: what is outside is not there.
+    else if (!own && path.startsWith("docs/") && !to.startsWith("docs/")) bad.push(`${path}: ${link} esce da docs`);
   }
-  assert.deepEqual(bad, []);
+  return bad;
+}
+
+test("nessun collegamento rotto nei documenti", () => {
+  const github = readdirSync(".github", { recursive: true }).map((n) => `.github/${n.replaceAll("\\", "/")}`).filter((n) => /\.(md|yml)$/.test(n));
+  assert.ok(github.includes(".github/ISSUE_TEMPLATE/config.yml"));
+  const all = [...github, ...readdirSync(".").filter((n) => n.endsWith(".md")), ...readdirSync("docs").filter((n) => n.endsWith(".md")).map((n) => `docs/${n}`),
+    ...["it", "en"].flatMap((l) => names(l).map((n) => `${ROOT}/${l}/${n}`))];
+  assert.deepEqual(all.flatMap((path) => broken(path, read(path))), []);
+});
+
+test("un collegamento rotto si trova anche con l'indirizzo intero", () => {
+  const home = "https://github.com/BiosBrick/Shellhen";
+  for (const link of [`${home}/raw/main/docs/missing.mp4`, `${home}/blob/main/README.md#missing`, "https://raw.githubusercontent.com/BiosBrick/Shellhen/main/missing.png"]) {
+    assert.equal(broken("README.md", `[x](${link})`).length, 1, link);
+    assert.equal(broken("README.md", `<a href="${link}">x</a>`).length, 1, link);
+    assert.equal(broken(".github/ISSUE_TEMPLATE/config.yml", `    url: ${link}\n`).length, 1, link);
+  }
+  assert.deepEqual(broken("README.md", `[a](${home}/raw/main/docs/video.mp4) [b](${home}/blob/main/README.md#features) [c](${home}/issues) [d](https://example.com/missing)`), []);
 });
 
 test("le regole legali hanno le stesse parti nelle due lingue", () => {
-  // Titoli, voci, righe di tabella e nomi tecnici; la prima riga rimanda all'altra lingua.
+  // Headings, items, table rows and technical names; the first line points to the other language.
   const bones = (path) => read(path).split("\n").map((l) => /^(#+|-|\||\d+\.)/.exec(l)?.[0]).filter(Boolean);
   assert.deepEqual(bones("LEGAL.md"), bones("LEGALE.md"));
   const names = (path) => [...read(path).matchAll(/`[^`]+`/g)].map((m) => m[0]);
   assert.deepEqual(names("LEGAL.md"), names("LEGALE.md"));
 });
 
-// ---- dagli errori alle pagine ----
+// ---- from errors to pages ----
 
 const errors = JSON.parse(read(`${ROOT}/errori.json`));
 const known = reader(Object.keys(en.ENGINE));
@@ -137,7 +156,7 @@ test("ogni pagina d'errore si apre dai suoi messaggi, che esistono ancora", () =
 });
 
 test("gli errori come arrivano dalla rete", () => {
-  // Gli stessi testi che l'app mostra: messaggio del motore e consiglio.
+  // The same texts the app shows: message from the engine and hint.
   for (const lang of ["it", "en"]) {
     const { helpFor, tr, engine } = help(lang);
     const out = {};
@@ -167,6 +186,6 @@ test("lettura del testo", () => {
     { kind: "code", text: "e\n\nf" },
     { kind: "image", alt: "g", src: "h.webp" },
   ]);
-  // Un recinto mai chiuso non blocca la lettura.
+  // A fence that is never closed does not stop the reader.
   assert.deepEqual(parse("```\na"), [{ kind: "code", text: "a" }]);
 });

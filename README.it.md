@@ -122,9 +122,9 @@ Scarica Shellhen dall'[ultima versione](https://github.com/BiosBrick/Shellhen/re
 | Sistema | Pacchetti | Stato |
 | --- | --- | --- |
 | macOS (Apple Silicon) | `.dmg` | Provato a mano |
-| macOS (Intel) | `.dmg`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano |
+| macOS (Intel) | Ancora nessuno | La CI ci esegue le prove ma non ha mai prodotto un pacchetto; da provare a mano |
 | Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano |
-| Windows (ARM) | `-setup.exe`, `-portable.zip`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano; può mancare l'AI locale |
+| Windows (ARM) | `-setup.exe`, `-portable.zip`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano; il motore dell'AI locale è compilato e incluso, ma lì nessuno l'ha provato |
 | Linux (x64) | `.deb`, `.rpm` | Compilato e testato dalla CI, da provare a mano |
 | Linux (ARM) | `.deb`, `.rpm`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano |
 

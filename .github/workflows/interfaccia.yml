@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Ogni settimana, anche senza modifiche: le sequenze casuali cambiano a ogni giro.
+  # Every week, even without changes: the random sequences are different each time.
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
-      # Senza informazioni di debug la compilazione è molto più breve.
+      # Without debug information the build is much shorter.
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_INCREMENTAL: 0
     steps:
@@ -46,6 +46,9 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev openssh-server xvfb xauth
           sudo mkdir -p /run/sshd
       - run: npm ci
+      # In the Chrome of the machine, without building the app: it writes no files.
+      - name: Schermate e pagine della guida
+        run: npm run immagini -- --verifica
       - run: xvfb-run -a npm run prove
       - name: Schermate delle prove fallite
         if: failure()
