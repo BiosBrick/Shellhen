@@ -40,7 +40,7 @@ Questa pagina dice da che cosa Shellhen cerca di proteggerti, dove sono i confin
 - Un Desktop remoto si riconosce dal suo certificato: la prima volta lo confermi tu, poi viene ricordato in un elenco di Shellhen. Se cambia, la connessione si ferma prima di mandare la password.
 - In una scheda di Desktop remoto gli appunti passano solo quando premi un pulsante, un testo alla volta. Cartelle, stampanti e microfono di questo computer non sono mai condivisi.
 - I metodi di cifratura vecchi sono spenti. Li accendi tu, per una connessione alla volta.
-- Con un dispositivo di sicurezza la parte segreta resta nel dispositivo. Il server riceve una firma solo dopo il tuo tocco, se la chiave lo chiede, e il PIN non passa mai da Shellhen.
+- Con un dispositivo di sicurezza la parte segreta resta nel dispositivo. Il server riceve una firma solo dopo il tuo tocco, se la chiave lo chiede, e il PIN per entrare lo chiede l'agent. Passa da Shellhen solo quando crea una di queste chiavi: consegna PIN e passphrase a `ssh-keygen` per un canale privato, mai negli argomenti o in un file, e non li conserva.
 - Il server non può usare le tue chiavi con ssh-agent né aprire finestre grafiche qui, se non accendi queste funzioni.
 - I tunnel che apri qui rispondono solo a questo computer, ma a tutti i suoi programmi.
 - Un programma del server può scrivere nei tuoi appunti solo se accendi la funzione e lo permetti a quel server. Leggerli non può mai.

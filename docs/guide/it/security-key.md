@@ -6,14 +6,19 @@ Un dispositivo di sicurezza è una piccola chiave da collegare al computer: la p
 
 ## Che cosa serve
 
-- OpenSSH 8.2 o successivo, su questo computer e sul server.
+- OpenSSH su questo computer, 8.4 o successivo (8.9 su Windows), e 8.2 o successivo sul server. Quello compreso in macOS non sa creare queste chiavi: aggiungine uno completo, per esempio con `brew install openssh`.
 - Un agent che sappia usare questi dispositivi. Quello compreso in macOS di solito non può: usa quello di un OpenSSH completo.
 
 ## Creare la chiave
 
-1. Collega il dispositivo e apri un terminale su questo computer.
-2. Scrivi il comando qui sotto. Se il dispositivo rifiuta, scrivi `ecdsa-sk` al posto di `ed25519-sk`.
-3. Scrivi il PIN del dispositivo se ti viene chiesto, e toccalo quando lampeggia.
+1. Collega il dispositivo, apri **Chiavi SSH** e premi **Chiave in un dispositivo…**. Se l'OpenSSH di questo computer non può, Shellhen lo dice subito.
+2. Scegli un nome, e una passphrase se vuoi proteggere anche il file. Premi **Crea**.
+3. Se il dispositivo ha un PIN, scrivilo quando Shellhen lo chiede. È il PIN del dispositivo, non la passphrase.
+4. Quando la finestra dice di toccare il dispositivo, toccalo. **Annulla** ferma tutto e non lascia file.
+
+Se il dispositivo rifiuta, riprova e scegli ECDSA in **Tipo**. Una chiave che c'è già non viene mai sovrascritta.
+
+Shellhen usa l'`ssh-keygen` di questo computer. La stessa cosa da un terminale:
 
 ```sh
 ssh-keygen -t ed25519-sk
@@ -21,8 +26,8 @@ ssh-keygen -t ed25519-sk
 
 ## Metterla sul server
 
-1. Copia il contenuto del file che finisce in `.pub`.
-2. Sul server aggiungilo come nuova riga in `~/.ssh/authorized_keys`.
+1. Apri una sessione sul server. Se ce n'è già una quando crei la chiave, Shellhen propone subito di installarla.
+2. In **Chiavi SSH**, accanto alla chiave nuova, premi **Installa su un server…** e scegli la sessione.
 
 ## Darla all'agent
 
@@ -34,6 +39,6 @@ ssh-keygen -t ed25519-sk
 ssh-add ~/.ssh/id_ed25519_sk
 ```
 
-Quando ti connetti, Shellhen dice quando toccare il dispositivo. Se serve un PIN lo chiede l'agent: non scriverlo mai in Shellhen.
+Quando ti connetti, Shellhen dice quando toccare il dispositivo. Se per entrare serve un PIN lo chiede l'agent, non Shellhen: Shellhen chiede il PIN solo quando crea una chiave.
 
 > Crea una seconda chiave su un altro dispositivo, o tieni un altro modo per entrare: se perdi l'unico, resti fuori.

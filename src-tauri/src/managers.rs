@@ -69,14 +69,14 @@ fn manager(id: &str) -> Res<&'static Manager> {
 }
 
 /// Aperta dal sistema, l'app non ha il PATH della shell. Quelle relative non valgono: dipendono da dove si è.
-fn folders() -> Vec<PathBuf> {
+pub(crate) fn folders() -> Vec<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let more = if cfg!(windows) { vec![] } else { ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/home/linuxbrew/.linuxbrew/bin"].map(PathBuf::from).to_vec() };
     let home = dirs::home_dir().filter(|_| !cfg!(windows)).into_iter().flat_map(|h| [h.join(".local/bin"), h.join(".cargo/bin")]);
     std::env::split_paths(&path).chain(more).chain(home).filter(|p| p.is_absolute()).collect()
 }
 
-fn find(program: &str, folders: &[PathBuf]) -> Option<PathBuf> {
+pub(crate) fn find(program: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     // Su Windows solo i programmi veri: un .cmd passerebbe gli argomenti a una shell.
     folders.iter().map(|d| d.join(format!("{program}{}", std::env::consts::EXE_SUFFIX))).find(|p| runs(p))
 }

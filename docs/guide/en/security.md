@@ -40,7 +40,7 @@ This page says what Shellhen tries to protect you from, where the borders are an
 - A Remote Desktop is recognized by its certificate: the first time you confirm it, then it is remembered in a list kept by Shellhen. If it changes, the connection stops before sending the password.
 - In a Remote Desktop tab the clipboard passes only when you press a button, one text at a time. Folders, printers and microphone of this computer are never shared.
 - Old encryption methods are off. You turn them on, one connection at a time.
-- With a security key the secret part stays in the device. The server gets a signature only after your touch, if the key asks for it, and the PIN never goes through Shellhen.
+- With a security key the secret part stays in the device. The server gets a signature only after your touch, if the key asks for it, and the PIN to sign in is asked by the agent. Only when Shellhen creates such a key does the PIN go through it: it hands PIN and passphrase to `ssh-keygen` through a private channel, never in its arguments or in a file, and does not keep them.
 - The server cannot use your keys through ssh-agent or open graphical windows here, unless you turn these features on.
 - Tunnels you open here answer only to this computer, but to all of its programs.
 - A program on the server can write to your clipboard only if you turn the feature on and allow that server. It can never read it.
