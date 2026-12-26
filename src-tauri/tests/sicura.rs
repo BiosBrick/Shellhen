@@ -20,12 +20,13 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio::time::sleep;
 
+/// Un timer fermato non scatta, nemmeno se intanto ne è partito un altro con lo stesso nome.
 const SYSTEMD_RUN: &str = r#"d=${0%/*}; t=0
 while :; do case $1 in --unit=*) u=${1#*=};; --on-active=*) t=${1#*=};; --*) ;; *) break;; esac; shift; done
-[ ! -e "$d/rotto" ] || { echo "Failed to start transient unit" >&2; exit 1; }
-if [ "$t" != 0 ]; then : >"$d/unita/$u.timer"; fi
+[ ! -e "$d/rotto" ] && case $u in shellhen-segno-*) [ ! -e "$d/senza-segno" ];; esac || { echo "Failed to start transient unit" >&2; exit 1; }
+if [ "$t" != 0 ]; then echo $$ >"$d/unita/$u.timer"; fi
 ( trap '' HUP
-if [ "$t" != 0 ]; then sleep "$t"; [ -e "$d/unita/$u.timer" ] || exit; rm -f "$d/unita/$u.timer"; fi
+if [ "$t" != 0 ]; then sleep "$t"; [ "$(cat "$d/unita/$u.timer")" = $$ ] || exit; rm -f "$d/unita/$u.timer"; fi
 "$@" ) </dev/null >/dev/null 2>&1 &"#;
 const SYSTEMCTL: &str = r#"d=${0%/*}; v=$1; shift; q=
 [ "$1" != --quiet ] || { q=1; shift; }
@@ -194,11 +195,18 @@ impl Server {
         Change::File { what: what.into(), path: path.into(), text: text.into(), encoding: "utf-8".into(), base }
     }
 
-    /// Il segno lasciato da un ritorno che nessuna app ha potuto leggere.
-    fn trace(&self, what: &str) {
-        let all: Vec<_> = std::fs::read_dir(self.path("radice/run")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.display().to_string().contains(&format!("-{what}."))).collect();
-        assert_eq!(all.len(), 1, "{all:?}");
-        std::fs::remove_file(&all[0]).unwrap();
+    fn marks(&self, what: &str) -> usize {
+        std::fs::read_dir(self.path("radice/run")).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(&format!("-{what}."))).count()
+    }
+
+    /// Il segno che nessuna app ha potuto leggere c'è, e poi se ne va da solo.
+    async fn trace(&self, what: &str) {
+        until(|| self.marks(what) == 1).await;
+        until(|| self.marks(what) == 0 && self.timers().is_empty()).await;
+    }
+
+    fn timers(&self) -> Vec<String> {
+        std::fs::read_dir(self.path("unita")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.starts_with("shellhen")).collect()
     }
 
     /// Niente resta sul server: né la cartella, né il ritorno programmato.
@@ -209,7 +217,7 @@ impl Server {
             let odd: Vec<_> = std::fs::read_dir(self.path(d)).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.contains("shellhen")).collect();
             assert!(odd.is_empty(), "{odd:?}");
         }
-        assert!(!self.path("unita/shellhen-ritorno.timer").exists());
+        assert!(self.timers().is_empty(), "{:?}", self.timers());
     }
 }
 
@@ -217,7 +225,7 @@ impl Server {
 async fn until(ready: impl Fn() -> bool) {
     let from = Instant::now();
     while !ready() {
-        assert!(from.elapsed() < Duration::from_secs(60), "non è mai cominciata");
+        assert!(from.elapsed() < Duration::from_secs(60), "non è mai successo");
         sleep(Duration::from_millis(20)).await;
     }
 }
@@ -328,8 +336,7 @@ async fn una_regola_che_chiude_fuori_sparisce_da_sola() {
     };
     tokio::select! { r = job => panic!("{r:?}"), _ = gone => {} }
     assert!(s.conn().await.is_err());
-    sleep(Duration::from_secs(9)).await;
-    s.trace("tornato");
+    s.trace("tornato").await;
     same();
     s.conn().await.unwrap();
 
@@ -408,7 +415,7 @@ async fn sudo_rotto_non_si_conferma() {
     let r = s.run(&c, s.file("sudo", "/etc/sudoers", "nessuno\n").await, 6).await.unwrap();
     assert!(r.state == "back" && r.why.contains("non può"), "{r:?}");
     assert_eq!(s.read("radice/etc/sudoers"), "tutti\n");
-    s.trace("tornato");
+    s.trace("tornato").await;
     s.tidy();
     // Il ripristino che non riesce lascia la copia, e lo dice.
     std::fs::remove_file(s.path("vietato")).unwrap();
@@ -465,7 +472,21 @@ async fn la_fine_si_legge_da_un_segno() {
         sleep(Duration::from_millis(100)).await;
     }
     s.tidy();
+    // Anche la conferma che l'app non fa in tempo a leggere non lascia nulla.
+    {
+        let job = s.run(&c, commands("firewall", "true"), 20);
+        tokio::select! { r = job => panic!("{r:?}"), _ = until(|| s.marks("tenuto") == 1) => {} }
+    }
+    s.trace("tenuto").await;
+    s.tidy();
     std::fs::remove_file(s.path("lento")).unwrap();
+    // Il timer che toglie il segno non parte: l'esito è lo stesso.
+    s.write("senza-segno", "");
+    for (command, state) in [("true", "kept"), ("false", "back")] {
+        let r = s.run(&c, commands("firewall", command), 20).await.unwrap();
+        assert_eq!(r.state, state, "{r:?}");
+        s.tidy();
+    }
     // Senza nessun segno, come dopo un riavvio, non si inventa.
     let r = s.run(&c, commands("firewall", &format!("rm -rf {}/run/shellhen-ritorno", s.root())), 8).await.unwrap();
     assert!(r.state == "unknown" && r.why.contains("traccia"), "{r:?}");

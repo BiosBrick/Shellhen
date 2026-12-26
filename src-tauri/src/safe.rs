@@ -37,8 +37,12 @@ case $id in *" debian "*|*" ubuntu "*|*" rhel "*|*" fedora "*|*" centos "*) ;; *
 "#;
 const NOW: &str = r#"[ -e "$P" ] || say @tornato
 systemd-run --quiet --collect --unit=shellhen-subito /bin/sh "$D/ritorno" && say @avviato"#;
-/// L'app ha letto com'è finita: i segni non servono più.
-const READ: &str = r#"rm -f "$D-tenuto.$id" "$D-tornato.$id""#;
+/// L'app ha letto com'è finita: i segni non servono più, e nemmeno il timer che li toglierebbe.
+/// Quando la cartella non c'è più il timer è già partito.
+const READ: &str = r#"n=0
+while [ -e "$D" ] && [ $n -lt 5 ]; do sleep 1; n=$((n+1)); done
+rm -f "$D-tenuto.$id" "$D-tornato.$id"
+systemctl stop shellhen-segno-$id.timer 2>/dev/null"#;
 
 #[derive(Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -73,7 +77,9 @@ fn clean(script: &str) -> String {
 
 /// Ciò che sta davanti a ogni script.
 fn head(root: &str, id: &str) -> String {
-    format!("R={} id={id}\n{}", quote(root), clean(COMMON))
+    // Quanto resta il segno: più di quanto l'app possa aspettare. Nelle prove molto meno.
+    let last = if root.is_empty() { 3600 } else { 15 };
+    format!("R={} id={id} last={last}\n{}", quote(root), clean(COMMON))
 }
 
 /// Il percorso finisce in un comando con tutti i permessi: solo i file del programma scelto.
@@ -352,6 +358,12 @@ mod tests {
         assert_eq!(now(), ("nuovo".into(), 1));
         assert!(run("/usr/bin:/bin".into()));
         assert_eq!(now(), ("vecchio".into(), 1));
+    }
+
+    /// Sul serio il segno resta un'ora: più dei 1800 secondi concessi e dei 90 di attesa.
+    #[test]
+    fn il_segno_aspetta_l_app() {
+        assert!(head("", "1").starts_with("R='' id=1 last=3600\n"), "{}", head("", "1"));
     }
 
     /// Ogni script composto si legge senza errori con le shell che ci sono qui.

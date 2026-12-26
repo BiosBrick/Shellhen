@@ -1,0 +1,73 @@
+name: Modifica sicura
+
+# Su un sistema vero: chiude fuori SSH apposta e controlla che si rientri. Sta da solo perché
+# cambia firewall e sshd della macchina, che dopo si butta.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "src-tauri/src/safe*"
+      - "src-tauri/src/safe/**"
+      - "src-tauri/tests/sicura_vera.rs"
+      - ".github/workflows/modifica-sicura.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modifica-sicura-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      # Senza informazioni di debug la compilazione è molto più breve.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Rust stabile
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: modifica-sicura-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Librerie di sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev openssh-server iptables nftables
+      # Prima si compila: dopo, la prova ha tutta la macchina per sé.
+      - run: cargo test --locked --test sicura_vera --no-run
+        working-directory: src-tauri
+      - name: Server SSH su loopback
+        run: |
+          ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/chiave"
+          sudo install -m 644 "$RUNNER_TEMP/chiave.pub" /etc/ssh/prova.pub
+          printf 'Port 2222\nListenAddress 127.0.0.1\nAuthorizedKeysFile /etc/ssh/prova.pub\n' | sudo tee /etc/ssh/sshd_config.d/00-prova.conf
+          sudo mkdir -p /run/sshd
+          sudo ssh-keygen -A
+          sudo sshd -t
+          sudo systemctl restart ssh.service
+          systemctl is-active ssh.service
+      - name: Chi si chiude fuori rientra
+        run: cargo test --locked --test sicura_vera -- --include-ignored --nocapture
+        working-directory: src-tauri
+        timeout-minutes: 15
+        env:
+          SHELLHEN_PROVA_VERA: cambia-questo-computer
+          SHELLHEN_PROVA_PORTA: 2222
+          SHELLHEN_PROVA_CHIAVE: ${{ runner.temp }}/chiave
+      - name: Che cosa ha fatto il server
+        if: failure()
+        run: |
+          sudo journalctl --no-pager -n 200 -u 'shellhen-*' -u ssh.service
+          sudo find /run -maxdepth 2 -path '*shellhen*'
+          sudo sh -c 'tail -n +1 /run/shellhen-ritorno*/registro /run/shellhen-ritorno*/uscita' || true
