@@ -19,10 +19,17 @@ Se cambi la misura della finestra, lo schermo del PC si adatta quando il server 
 
 Gli appunti non sono condivisi da soli. **Invia appunti** mette sul PC il testo che hai copiato qui, e poi lo incolli lì. **Copia dal server** porta qui il testo copiato sul PC.
 
+## Sentire il suono
+
+Il suono del PC è spento finché non lo accendi. **Accendi il suono**, in alto nella scheda, ricollega il desktop e poi il suono esce da questo computer; se la password non è salvata viene richiesta. Per averlo sempre, in **Avanzate** segna **Fai sentire qui il suono del server**. **Togli il suono** lo ferma subito, senza ricollegarsi.
+
+Passa solo il suono, dal PC a qui: il microfono e le cartelle di questo computer non sono mai offerti. Per ora è provato con un server di prova, non ancora con un vero Windows Server.
+
 ## Se qualcosa non va
 
 - Un tasto scrive un carattere sbagliato: in **Modifica**, **Avanzate**, **Tastiera** scegli la stessa disposizione impostata sul PC.
 - Il PC si raggiunge solo attraverso un altro server: in **Avanzate** scegli quel server in **Passa da (jump host)**.
-- Serve l'audio del PC, che nella scheda non c'è: in **Avanzate**, alla voce **Dove si apre**, scegli **Programma del sistema**. Si apre il client di Windows, Windows App sul Mac o FreeRDP su Linux.
+- Il suono non si sente: il PC può non permetterlo nel Desktop remoto, e su Windows Server può essere fermo il servizio Audio di Windows.
+- Il suono non basta, o serve il microfono: in **Avanzate**, alla voce **Dove si apre**, scegli **Programma del sistema**. Si apre il client di Windows, Windows App sul Mac o FreeRDP su Linux.
 
 > Il certificato di Windows si rinnova da solo circa ogni sei mesi, e allora Shellhen si ferma e chiede. Se nessuno sa del cambio, non connetterti.

@@ -98,6 +98,7 @@ export interface Session {
   keyboard: string;
   /** Il programma del sistema può scambiare gli appunti con il server. */
   shareClipboard: boolean;
+  sound: boolean;
 }
 
 /** Shell di questo computer; tutto vuoto = quella del sistema. */
@@ -204,7 +205,7 @@ export function emptySession(): Session {
     dataBits: 8, parity: "", stopBits: 1, flow: "", pasteDelay: 0,
     tags: [], env: "", favorite: false, notes: "", startCommand: "", openWith: "",
     scheme: "", termType: "", envVars: [], log: "", history: "", versions: "", keep: false, tls: "", base: "", region: "",
-    viewer: "", keyboard: "", shareClipboard: false,
+    viewer: "", keyboard: "", shareClipboard: false, sound: false,
   };
 }
 

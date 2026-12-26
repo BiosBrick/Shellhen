@@ -44,7 +44,7 @@ Una sorgente in sola lettura: un file, un file in un repository Git, un indirizz
 
 - Ciò che arriva si mostra e aspetta un sì. Tra controllo e sì i dati non si rileggono: vale ciò che si è visto.
 - Le connessioni stanno nel catalogo, dentro una cartella della sorgente, con `team` uguale al suo id. Sorgente irraggiungibile, vuota o con righe illeggibili: nessuna viene tolta.
-- Dalla sorgente si prendono solo nome, cartella, protocollo, indirizzo, porta, utente, jump host, proxy di rete, cartella di partenza e regione di S3, WebDAV e FTP, ambiente, etichette e note. Il resto si ignora: comandi, variabili, agent, X11, tunnel, metodi vecchi, connessioni in chiaro, appunti condivisi, programma esterno del Desktop remoto, chiavi e identità.
+- Dalla sorgente si prendono solo nome, cartella, protocollo, indirizzo, porta, utente, jump host, proxy di rete, cartella di partenza e regione di S3, WebDAV e FTP, ambiente, etichette e note. Il resto si ignora: comandi, variabili, agent, X11, tunnel, metodi vecchi, connessioni in chiaro, appunti condivisi, suono e programma esterno del Desktop remoto, chiavi e identità.
 - Utente, ambiente, etichette e note cambiati qui restano come li ha voluti la persona. `team.json` conserva l'ultima versione della sorgente per riconoscerli.
 - Una connessione che sparisce dalla sorgente resta, e diventa della persona, se qui è diversa dall'ultima versione della sorgente o se serve da jump host a un'altra connessione o a una cartella. Altrimenti si toglie, con la sua password salvata.
 - Un jump host vale solo se è nella stessa sorgente. Altrimenti la connessione si ferma, invece di diventare diretta.

@@ -1,4 +1,4 @@
-// Tastiera, gesti e disegni del Desktop remoto.
+// Tastiera, gesti, disegni e suono del Desktop remoto.
 //   npm run prove:unita
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,6 +7,8 @@ import ts from "typescript";
 
 const out = {};
 new Function("exports", ts.transpile(readFileSync("src/rdp-keys.ts", "utf8"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }))(out);
+const heard = {};
+new Function("exports", ts.transpile(readFileSync("src/rdp-sound.ts", "utf8"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }))(heard);
 const { guess, Keyboard, LAYOUTS, Sender, zones } = out;
 
 /** Una tastiera di prova: `did` è ciò che è partito, senza i blocchi. */
@@ -148,6 +150,130 @@ test("le zone si leggono come le scrive il motore", () => {
   assert.deepEqual(all, [{ x: 5, y: 6, w: 2, h: 1, pixels: px(2, 7) }, { x: 256, y: 0, w: 1, h: 3, pixels: px(3, 9) }]);
 });
 
+/** Un pezzo di suono come lo manda il motore. */
+function piece(rate, channels, values) {
+  const v = new DataView(new ArrayBuffer(7 + values.length * 2));
+  v.setUint8(0, 3); v.setUint32(1, rate, true); v.setUint16(5, channels, true);
+  values.forEach((n, i) => v.setInt16(7 + i * 2, n, true));
+  return v.buffer;
+}
+
+/** Gli altoparlanti finti: `log` è ciò che si sentirebbe, e quando. */
+function speakers() {
+  const all = { log: [], open: 0, made: 0, now: 0 };
+  globalThis.AudioContext = class {
+    constructor({ sampleRate }) { this.sampleRate = sampleRate; all.open++; all.made++; }
+    get currentTime() { return all.now; }
+    async resume() {}
+    async close() { all.open--; }
+    createBuffer(channels, length, rate) { const planes = []; return { planes, duration: length / rate, copyToChannel: (p, c) => { planes[c] = [...p]; } }; }
+    createBufferSource() { return { connect() {}, start(at) { all.log.push({ at, planes: this.buffer.planes, end: at + this.buffer.duration }); } }; }
+  };
+  return all;
+}
+
+test("il suono si legge come lo scrive il motore", () => {
+  const { samples } = heard;
+  const read = (m) => { const s = samples(m); return s && { rate: s.rate, planes: s.planes.map((p) => [...p]) }; };
+  assert.deepEqual(read(piece(44100, 2, [0, 16384, -32768, 32767])), { rate: 44100, planes: [[0, -1], [0.5, 32767 / 32768]] });
+  assert.deepEqual(read(piece(8000, 1, [-16384])), { rate: 8000, planes: [[-0.5]] });
+  // Un campione a metà si lascia; ciò che non torna non si suona.
+  assert.deepEqual(read(piece(8000, 2, [1, 2, 3])).planes.map((p) => p.length), [1, 1]);
+  for (const bad of [new ArrayBuffer(0), new Uint8Array([3, 0]).buffer, piece(44100, 2, []), piece(44100, 0, [1]), piece(44100, 6, Array(12).fill(1)), piece(0, 1, [1]), piece(4e9, 1, [1])]) assert.equal(samples(bad), null);
+});
+
+test("i pezzi di suono si attaccano, e la fila resta corta", () => {
+  const out = speakers();
+  const s = new heard.Speaker();
+  const ten = piece(8000, 1, Array(80).fill(1));
+  s.play(ten); s.play(ten);
+  assert.equal(out.log[1].at, out.log[0].end);
+  assert.ok(out.log[0].at > 0);
+  // Mille pezzi in un colpo: se ne tengono pochi, e quando il tempo passa si riprende.
+  for (let i = 0; i < 1000; i++) s.play(ten);
+  assert.ok(out.log.length < 40 && out.log.at(-1).end < 0.35, `${out.log.length}`);
+  const before = out.log.length;
+  out.now = 5;
+  s.play(ten);
+  assert.equal(out.log.length, before + 1);
+  assert.ok(out.log.at(-1).at > 5);
+  // Un'altra frequenza riparte da capo, e fermandosi non resta niente aperto.
+  s.play(piece(44100, 1, [1]));
+  assert.deepEqual([out.made, out.open], [2, 1]);
+  s.stop(); s.stop();
+  assert.equal(out.open, 0);
+});
+
+/** La scheda del desktop, con un motore e una pagina finti. */
+async function desk(session) {
+  const asked = [];
+  const w = { asked, sessions: [], buttons: [], failed: 0 };
+  const node = (tag, props, ...kids) => {
+    const n = {
+      ...props, style: {}, classList: { toggle() {} }, clientWidth: 800, clientHeight: 600, addEventListener() {}, focus() {}, checkVisibility: () => false,
+      getContext: () => ({ putImageData() {} }), toDataURL: () => "data:,", textContent: kids.join(""),
+    };
+    if (tag === "button") w.buttons.push(n);
+    return n;
+  };
+  const stubs = {
+    "@tauri-apps/api/core": { Channel: class { constructor() { w.channel = this; } }, invoke: async (name, args) => { if (args.session) w.sessions.push(args.session); asked.push(args.action ?? name); } },
+    "./api": { address: () => "pc", isMac: false, uid: () => `u${w.sessions.length}` }, "./defaults": { jumpOf: () => null }, "./rdp-keys": out, "./rdp-sound": heard,
+    "./ui": { fail() { w.failed++; }, toast() {}, h: node }, "./i18n": { engine: String, tr: String },
+  };
+  const page = {};
+  new Function("exports", "require", "ResizeObserver", "document", "navigator", ts.transpile(readFileSync("src/rdp.ts", "utf8"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }))(
+    page, (n) => stubs[n] ?? {}, class { observe() {} disconnect() {} }, { body: {} }, { language: "it" });
+  w.view = page.rdpTab({ session: { keyboard: "", ...session }, connect: async () => {}, changed() {} }, async () => {});
+  w.settle = () => new Promise((ok) => setTimeout(ok));
+  w.view.start();
+  await w.settle();
+  w.channel.onmessage({ ready: true });
+  w.noise = w.buttons.find((b) => /suono/.test(b.textContent));
+  return w;
+}
+
+test("il suono è spento finché non lo accendi, e muto vuol dire muto", async () => {
+  const out = speakers();
+  const w = await desk({});
+  const sound = piece(8000, 1, [1, 2]);
+  const got = () => { w.asked.length = 0; w.channel.onmessage(sound); return w.asked.splice(0); };
+  assert.equal(w.sessions[0].sound, false);
+  assert.equal(w.noise.textContent, "Accendi il suono");
+  // Un server che lo manda lo stesso: non si sente. La conferma è quella del suono, non dei disegni.
+  assert.deepEqual([got(), out.log.length], [["heard"], 0]);
+  // Accenderlo ricollega, chiedendolo al server.
+  w.noise.onclick();
+  await w.settle();
+  w.channel.onmessage({ ready: true });
+  assert.deepEqual([w.sessions.length, w.sessions[1].sound, w.noise.textContent], [2, true, "Togli il suono"]);
+  assert.deepEqual([got(), out.log.length], [["heard"], 1]);
+  // Muto: tace subito e lo sa anche il motore; niente nuovo collegamento.
+  w.noise.onclick();
+  assert.deepEqual([w.asked.splice(0), out.open, w.noise.textContent], [[{ mute: true }], 0, "Riattiva il suono"]);
+  assert.deepEqual([got(), out.log.length], [["heard"], 1]);
+  // Resta muto anche dopo un nuovo collegamento.
+  w.asked.length = 0;
+  w.channel.onmessage({ ready: true });
+  assert.ok(w.asked.some((a) => a.mute === true));
+  w.asked.length = 0;
+  w.noise.onclick();
+  assert.deepEqual([w.asked.splice(0), got(), out.log.length, w.sessions.length], [[{ mute: false }], ["heard"], 2, 2]);
+  // Chiudendo la scheda tace.
+  w.view.dispose();
+  assert.equal(out.open, 0);
+});
+
+test("acceso per la connessione si sente subito; senza altoparlanti si avvisa una volta e si tace", async () => {
+  speakers();
+  const w = await desk({ sound: true });
+  assert.deepEqual([w.sessions[0].sound, w.noise.textContent], [true, "Togli il suono"]);
+  globalThis.AudioContext = class { constructor() { throw new Error("niente altoparlanti"); } };
+  w.asked.length = 0;
+  for (let i = 0; i < 5; i++) w.channel.onmessage(piece(8000, 1, [1]));
+  assert.deepEqual([w.failed, w.noise.textContent, w.asked.filter((a) => a === "heard").length], [1, "Riattiva il suono", 5]);
+});
+
 test("ogni disegno e ogni freccia si confermano, anche quando non si possono mostrare", async () => {
   const asked = [];
   let channel;
@@ -157,7 +283,7 @@ test("ogni disegno e ogni freccia si confermano, anche quando non si possono mos
   });
   const stubs = {
     "@tauri-apps/api/core": { Channel: class { constructor() { channel = this; } }, invoke: async (name, args) => { asked.push(args.action ?? name); } },
-    "./api": { address: () => "pc", isMac: false, uid: () => "u" }, "./defaults": { jumpOf: () => null }, "./rdp-keys": out,
+    "./api": { address: () => "pc", isMac: false, uid: () => "u" }, "./defaults": { jumpOf: () => null }, "./rdp-keys": out, "./rdp-sound": heard,
     "./ui": { fail() {}, toast() {}, h: node }, "./i18n": { engine: String, tr: String },
   };
   const page = {};

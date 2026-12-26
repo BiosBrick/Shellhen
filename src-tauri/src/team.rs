@@ -519,7 +519,7 @@ pub fn plan(source: &Source, data: &[u8], all: &[Session], shared: &Shared) -> R
             }
             (s.auth, s.key_path, s.certificate, s.agent, s.agent_key) = ("auto".into(), String::new(), String::new(), String::new(), String::new());
             (s.user, s.tls) = (new.user.clone(), new.tls.clone());
-            (s.legacy, s.agent_forward, s.x11, s.share_clipboard) = (false, false, false, false);
+            (s.legacy, s.agent_forward, s.x11, s.share_clipboard, s.sound) = (false, false, false, false, false);
             moved.push(s.id.clone());
         } else {
             // Una cartella diversa può avere un'altra identità: non la prende da sola.
