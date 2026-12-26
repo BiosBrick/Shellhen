@@ -10,6 +10,7 @@ pub mod config;
 pub mod devices;
 pub mod diary;
 pub mod disk;
+pub mod enroll;
 pub mod backup;
 pub mod cert;
 pub mod checkup;
@@ -1640,6 +1641,23 @@ fn key_generate(name: String, passphrase: String) -> Res<()> {
     keys::generate(&name, &passphrase)
 }
 
+/// Se qui non si può creare una chiave in un dispositivo, spiega perché.
+#[tauri::command]
+async fn device_key_check() -> Res<()> {
+    enroll::tools().await.map(drop)
+}
+
+/// Crea una chiave che sta in un dispositivo. Si ferma con `fleet_cancel`; `touch` dice quando toccarlo.
+#[tauri::command]
+async fn device_key_create(handle: AppHandle, run_id: String, name: String, kind: String, passphrase: String, touch: Channel<bool>) -> Res<()> {
+    let passphrase = Zeroizing::new(passphrase);
+    let mut run = handle.state::<App>().jobs.start("keys", &run_id);
+    let _busy = run.busy.take();
+    let (tools, ask) = (enroll::tools().await?, asker(handle.clone(), run_id));
+    let told = move |on| drop(touch.send(on));
+    enroll::create(&tools, &ssh::expand_home("~/.ssh"), &name, &kind, &passphrase, &ask, &told, &mut run.stop).await
+}
+
 #[tauri::command]
 async fn key_install(app: State<'_, App>, conn_id: String, public: String) -> Res<()> {
     keys::install(&*app.conn(&conn_id)?, &public).await
@@ -1992,6 +2010,9 @@ fn set_language(app: AppHandle, labels: HashMap<String, String>) -> Res<()> {
 }
 
 pub fn run() {
+    if let Some(code) = enroll::helper() {
+        std::process::exit(code);
+    }
     let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     if let Err(code) = cli::start(&args) {
         std::process::exit(code);
@@ -2071,7 +2092,7 @@ pub fn run() {
             net_open, vnc_secret, serial_ports, rdp_connect, rdp_do, rdp_close, rdp_open, pipe_write, record_start, record_stop,
             log_start, log_write, log_stop, log_folder,
             shells_list, serial_signal, serial_send,
-            keys_list, key_generate, key_install, fleet_cancel,
+            keys_list, key_generate, device_key_check, device_key_create, key_install, fleet_cancel,
             many::fleet_run, many::stream_ack, many::pool_close, many::fleet_save, many::fleet_saved, many::fleet_load, many::fleet_delete,
             many::log_sources, many::log_clock, many::log_follow, many::replay_step, safe::safe_check, safe::safe_files, safe::safe_run,
             identities_list, identity_save, identity_delete,

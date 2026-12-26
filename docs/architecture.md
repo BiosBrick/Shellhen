@@ -39,6 +39,8 @@ What the interface may ask of Tauri itself (window, dialogs, clipboard) is liste
 
 Passwords, passphrases and the key that encrypts versions and history go through one module, `secrets.rs`. Behind it there is either the system keychain or the encrypted vault (`vault.rs`), which can be locked. `managers.rs` reads a password from the person's own password manager. `unlock.rs` asks the person to unlock the vault and waits. Never use the keychain directly. The design, in Italian, is in [segreti.md](segreti.md).
 
+`enroll.rs` creates a key on a security key with the computer's `ssh-keygen`. Shellhen is also its `SSH_ASKPASS` program: started that way, it only carries the question to the app and the answer back, through a channel like the one of the agents (`gate.rs`). The tests use a fake device (`tests/vero/dispositivo.c`) with the real `ssh-keygen`, `ssh-agent` and `sshd`.
+
 ## Places that are not SFTP
 
 The file manager, the queue, sync and previous versions only know SFTP. `place.rs` answers those SFTP requests in memory, and passes each one to a `Place`: `shell.rs`, `s3.rs`, `dav.rs` or `ftp.rs`. A new kind of place implements that trait and nothing else changes.

@@ -112,7 +112,7 @@ Cartelle, etichette, preferiti e note. I server in produzione si riconoscono dal
 | **Importazione** | Da PuTTY, WinSCP, FileZilla, Remmina, CSV e `~/.ssh/config`, con anteprima e annullamento; le password in quei file non vengono mai lette; esportazione delle sessioni senza password; tutto in un file per cambiare computer |
 | **Più computer** | Connessioni, identità, ricette e valori delle cartelle in un file cifrato, in una cartella tua o su un tuo server: le modifiche si uniscono voce per voce e i conflitti li decidi tu. Nessun servizio in mezzo; [come funziona](docs/dati-condivisi.md) |
 | **Squadra** | Un catalogo in sola lettura da un file, da Git, da un indirizzo https, da un inventario Ansible o da un comando: vedi che cosa cambia prima di aggiornare, e ognuno usa la propria identità |
-| **Chiavi** | Creazione Ed25519 e installazione sul server |
+| **Chiavi** | Creazione Ed25519, anche in un [dispositivo di sicurezza](docs/guide/it/security-key.md) (beta), e installazione sul server |
 | **Facoltativi** | X11 forwarding e inoltro di ssh-agent, spenti finché non li attivi. Per le finestre grafiche una guida aiuta a installare il server X, avviarlo e aprire una finestra di prova |
 
 ## Installazione

@@ -309,7 +309,7 @@ async fn free_space(dir: &Path) -> Option<u64> {
 
 /// Una cartella che solo questo utente può aprire: su Windows lo è già quella dei file temporanei.
 #[cfg_attr(windows, allow(unused_mut))]
-fn private(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn private(dir: &Path) -> std::io::Result<()> {
     let mut b = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);

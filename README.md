@@ -112,7 +112,7 @@ Folders, tags, favorites and notes. Production servers stand out in red.
 | **Import** | From PuTTY, WinSCP, FileZilla, Remmina, CSV and `~/.ssh/config`, with a preview and an undo; passwords in those files are never read; sessions export without passwords; everything in one file to move to another computer |
 | **Several computers** | Connections, identities, recipes and folder defaults in an encrypted file, in a folder of yours or on your own server: changes merge item by item and you decide conflicts. No service in between; [how it works](docs/dati-condivisi.md) (in Italian) |
 | **Team** | A read-only catalog from a file, Git, an https address, an Ansible inventory or a command: you see what changes before updating, and everyone uses their own identity |
-| **Keys** | Ed25519 key creation and installation on the server |
+| **Keys** | Ed25519 key creation, also on a [security key](docs/guide/en/security-key.md) (beta), and installation on the server |
 | **Optional** | X11 forwarding and ssh-agent forwarding, off until you enable them. For graphical windows, a guide helps you install the X server, start it and open a test window |
 
 ## Installation

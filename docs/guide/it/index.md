@@ -23,6 +23,7 @@ Una pagina per ogni compito e per ogni errore frequente. Dentro l'app le trovi i
 - [Il computer non risponde](error-timeout.md)
 - [Accesso negato](error-sign-in.md)
 - [Il dispositivo di sicurezza non firma](error-security-key.md)
+- [La chiave non si crea nel dispositivo](error-new-security-key.md)
 - [La chiave del server è cambiata](error-host-key.md)
 - [Il server conosce solo metodi vecchi](error-old-device.md)
 - [La connessione cade](error-lost.md)

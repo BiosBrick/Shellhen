@@ -9,12 +9,14 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use shellhen_lib::enroll::{self, Tools};
 use shellhen_lib::proxy::Proxy;
-use shellhen_lib::ssh::{connect, Answer, Ask, Conn, Env, Hop, Mode, Res};
+use shellhen_lib::ssh::{connect, Answer, Ask, AskFn, Conn, Env, Hop, Mode, Res};
 use shellhen_lib::store::Session;
 use shellhen_lib::tunnel::{self, TunnelSpec};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
 
 struct Server {
     _server: vero::Kept,
@@ -181,6 +183,20 @@ fn text(b: &[u8]) -> Vec<u8> {
     [&(b.len() as u32).to_be_bytes()[..], b].concat()
 }
 
+/// Le parti di un testo di SSH, ognuna con la sua lunghezza davanti.
+fn split(mut b: &[u8]) -> Vec<Vec<u8>> {
+    let mut v = vec![];
+    while let Some((n, rest)) = b.split_first_chunk::<4>() {
+        let (one, rest) = rest.split_at(u32::from_be_bytes(*n) as usize);
+        v.push(one.to_vec());
+        b = rest;
+    }
+    v
+}
+
+/// Toccato, settima firma.
+const TAIL: [u8; 5] = [1, 0, 0, 0, 7];
+
 /// Un dispositivo di sicurezza finto: firma come quelli veri (application, presenza, contatore), con una
 /// chiave in memoria. Il vero `sshd` controlla la firma senza sapere la differenza.
 struct Device {
@@ -201,12 +217,31 @@ impl Device {
     }
 
     fn sign(&self, data: &[u8]) -> Vec<u8> {
+        [text(self.public.algorithm().as_str().as_bytes()), text(&self.raw(data)), TAIL.to_vec()].concat()
+    }
+
+    fn raw(&self, data: &[u8]) -> Vec<u8> {
         use russh::keys::signature::Signer;
         use sha2::{Digest, Sha256};
-        let tail = [1, 0, 0, 0, 7]; // toccato, settima firma
-        let whole = [&Sha256::digest(b"ssh:")[..], &tail, &Sha256::digest(data)[..]].concat();
-        let sig = self.key.try_sign(&whole).unwrap();
-        [text(self.public.algorithm().as_str().as_bytes()), text(sig.as_bytes()), tail.to_vec()].concat()
+        let whole = [&Sha256::digest(b"ssh:")[..], &TAIL, &Sha256::digest(data)[..]].concat();
+        self.key.try_sign(&whole).unwrap().as_bytes().to_vec()
+    }
+
+    /// Ciò che la libreria dà a OpenSSH: chiave e indicazione per una nuova, o le due parti di una firma.
+    fn reply(&self, new: bool, data: &[u8]) -> [Vec<u8>; 2] {
+        if new {
+            // Tipo, curva per ECDSA, chiave, application: serve la penultima parte.
+            let parts = split(&self.public.to_bytes().unwrap());
+            return [parts[parts.len() - 2].clone(), vec![7; 64]];
+        }
+        let sig = self.raw(data);
+        if self.key.algorithm() == russh::keys::Algorithm::Ed25519 {
+            return [sig, vec![]];
+        }
+        // Due numeri di 32 byte, senza lo zero del segno.
+        let whole = |n: &[u8]| { let n = &n[n.len().saturating_sub(32)..]; [&vec![0; 32 - n.len()][..], n].concat() };
+        let rs = split(&sig);
+        [whole(&rs[0]), whole(&rs[1])]
     }
 
     /// Il file che `ssh-keygen` lascia sul computer: indica il dispositivo, non contiene il segreto.
@@ -291,6 +326,280 @@ async fn chiavi_nei_dispositivi_di_sicurezza() {
         let (r, touches) = s.touching(Session { agent: s.path("manca").display().to_string(), ..file("id_sk") }).await;
         assert!(failed(r).contains("aggiungila con ssh-add") && touches.is_empty());
     }
+}
+
+/// Un dispositivo finto dietro la libreria di `vero/dispositivo.c`, usata da `ssh-keygen` e `ssh-agent` veri.
+struct Plugged {
+    dir: tempfile::TempDir,
+    library: PathBuf,
+    now: Arc<Mutex<Now>>,
+}
+
+#[derive(Default)]
+struct Now {
+    gone: bool,
+    /// Non sa fare chiavi Ed25519.
+    old: bool,
+    /// Aspetta un tocco che non arriva.
+    still: bool,
+    pin: String,
+    /// I PIN ricevuti creando chiavi.
+    pins: Vec<String>,
+    /// I programmi accesi mentre il dispositivo lavorava, con i loro argomenti.
+    seen: String,
+    /// Le attese finite perché se n'è andato chi aveva chiesto.
+    left: usize,
+}
+
+/// Il dispositivo: una richiesta per collegamento, come le manda la libreria.
+fn device(l: std::os::unix::net::UnixListener, state: Arc<Mutex<Now>>) {
+    use russh::keys::{Algorithm, EcdsaCurve};
+    use std::io::{Read, Write};
+    let keys = [Device::new(Algorithm::Ecdsa { curve: EcdsaCurve::NistP256 }), Device::new(Algorithm::Ed25519)];
+    for c in l.incoming() {
+        let mut c = c.unwrap();
+        let mut part = || -> std::io::Result<Vec<u8>> {
+            let mut n = [0; 4];
+            c.read_exact(&mut n)?;
+            let mut b = vec![0; u32::from_be_bytes(n) as usize];
+            c.read_exact(&mut b).map(|_| b)
+        };
+        let (Ok(head), Ok(pin), Ok(data)) = (part(), part(), part()) else { continue };
+        let new = head[0] == b'E';
+        let mut s = state.lock().unwrap();
+        if new {
+            s.pins.push(String::from_utf8(pin.clone()).unwrap());
+        }
+        let code = match () {
+            _ if s.gone => 4,
+            _ if s.old && head[1] == 1 => 2,
+            _ if new && pin != s.pin.as_bytes() => 3,
+            _ => 0,
+        };
+        if s.still && code == 0 {
+            drop(s);
+            let _ = c.read(&mut [0]);
+            state.lock().unwrap().left += 1;
+            continue;
+        }
+        if new && code == 0 {
+            s.seen = String::from_utf8_lossy(&Command::new("ps").args(["-axww", "-o", "args"]).output().unwrap().stdout).into_owned();
+        }
+        drop(s);
+        let _ = c.write_all(&[code]);
+        if code == 0 {
+            for p in keys[head[1] as usize].reply(new, &data) {
+                let _ = c.write_all(&text(&p));
+            }
+        }
+    }
+}
+
+impl Plugged {
+    /// `None`, dicendo perché, dove la prova non si può fare.
+    fn new() -> Option<Plugged> {
+        let dir = tempfile::Builder::new().prefix("finto").tempdir().unwrap();
+        // Il percorso vero: ssh-agent confronta quello con le librerie permesse.
+        let d = dir.path().canonicalize().unwrap();
+        let (library, sock) = (d.join("finto.so"), d.join("d"));
+        let build = |version: &str| {
+            let _ = std::fs::remove_file(&library);
+            let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/vero/dispositivo.c");
+            let shared = if cfg!(target_os = "macos") { "-dynamiclib" } else { "-shared" };
+            let (version, sock) = (format!("-DVERSION={version}"), format!("-DSOCK=\"{}\"", sock.display()));
+            Command::new("cc").args([shared, "-fPIC", &version, &sock, "-o"]).arg(&library).arg(source).status()
+        };
+        let now = Arc::<Mutex<Now>>::default();
+        let (l, state) = (std::os::unix::net::UnixListener::bind(&sock).unwrap(), now.clone());
+        std::thread::spawn(move || device(l, state));
+        let mut said = String::new();
+        // Le versioni dell'interfaccia da OpenSSH 8.9 in poi: prima la risposta era fatta in un altro modo.
+        for version in ["0x000a0000", "0x00090000"] {
+            match build(version) {
+                Ok(s) => assert!(s.success(), "la libreria finta non si compila"),
+                Err(e) => {
+                    said = format!("cc: {e}");
+                    break;
+                }
+            }
+            let out = Command::new(system_keygen()).args(["-q", "-t", "ed25519-sk", "-N", "", "-w"]).arg(&library).arg("-f").arg(d.join("tentativo")).stdin(Stdio::null()).output().unwrap();
+            if out.status.success() {
+                now.lock().unwrap().pins.clear();
+                return Some(Plugged { dir, library, now });
+            }
+            said = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            // Un altro errore è della prova, e deve farla fallire.
+            let no = ["unsupported version", "unknown key type", "not enabled", "disabled"];
+            assert!(no.iter().any(|n| said.contains(n)), "{said}");
+        }
+        eprintln!("prova saltata: qui l'OpenSSH non può usare il dispositivo finto ({said})");
+        None
+    }
+
+    fn path(&self, n: &str) -> PathBuf {
+        self.dir.path().canonicalize().unwrap().join(n)
+    }
+
+    fn set(&self, f: impl FnOnce(&mut Now)) {
+        f(&mut self.now.lock().unwrap());
+    }
+
+    /// Crea una chiave rispondendo `pins`, e poi rinunciando. Restituisce anche le domande e gli avvisi di toccare.
+    async fn create(&self, name: &str, kind: &str, passphrase: &str, pins: &[&str], stop: &mut watch::Receiver<bool>) -> (Res<()>, Vec<String>, Vec<bool>) {
+        let (asks, touches) = (Arc::new(Mutex::new(vec![])), Mutex::new(vec![]));
+        let left = Mutex::new(pins.iter().rev().map(|p| p.to_string()).collect::<Vec<_>>());
+        let log = asks.clone();
+        let ask: AskFn = Arc::new(move |a: Ask| {
+            assert!(a.fields.len() == 1 && !a.fields[0].echo && !a.can_remember);
+            log.lock().unwrap().push(a.message);
+            let pin = left.lock().unwrap().pop();
+            Box::pin(async move { pin.map(|p| Answer { values: vec![p], remember: false }) }) as _
+        });
+        let tools = Tools { keygen: system_keygen(), provider: Some(self.library.clone()), helper: env!("CARGO_BIN_EXE_shellhen").into() };
+        let touch = |on| touches.lock().unwrap().push(on);
+        let r = enroll::create(&tools, &self.path("chiavi"), name, kind, passphrase, &ask, &touch, stop).await;
+        let asked = std::mem::take(&mut *asks.lock().unwrap());
+        (r, asked, touches.into_inner().unwrap())
+    }
+
+    /// I file nella cartella delle chiavi.
+    fn files(&self) -> Vec<String> {
+        let mut v: Vec<_> = std::fs::read_dir(self.path("chiavi")).into_iter().flatten().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        v.sort();
+        v
+    }
+}
+
+/// Un percorso intero, come quello che trova l'app.
+fn system_keygen() -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap()).map(|d| d.join("ssh-keygen")).find(|p| p.is_file()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chiave_creata_in_un_dispositivo_e_usata() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(p) = Plugged::new() else { return };
+    let (_go, mut stop) = watch::channel(false);
+    // Diversi ogni volta: si cercano tra gli argomenti di tutti i programmi accesi.
+    let some = || uuid::Uuid::new_v4().simple().to_string();
+    let (phrase, good, bad) = (some(), some(), some());
+    p.set(|n| n.pin = good.clone());
+    // Un PIN sbagliato, uno vuoto che non arriva al dispositivo, poi quello giusto.
+    let (r, asks, touches) = p.create("sk", "ed25519", &phrase, &[&bad, "", &good], &mut stop).await;
+    r.unwrap();
+    assert_eq!(asks.len(), 3);
+    assert!(!asks[0].contains("sbagliato") && asks[1].contains("PIN sbagliato"));
+    // Si tocca all'inizio e dopo ogni PIN, non mentre lo si scrive.
+    assert_eq!(touches.iter().filter(|t| **t).count(), 3, "{touches:?}");
+    assert_eq!(touches.last(), Some(&false));
+    {
+        let n = p.now.lock().unwrap();
+        assert_eq!(n.pins, ["", &bad, &good]);
+        assert!(n.seen.contains("ed25519-sk"), "ssh-keygen non si è visto");
+        for secret in [&phrase, &good, &bad] {
+            assert!(!n.seen.contains(secret), "segreto negli argomenti di un programma");
+        }
+    }
+    assert_eq!(p.files(), ["sk", "sk.pub"]);
+    let key = |n: &str| p.path("chiavi").join(n);
+    let mode = |n: &str| std::fs::metadata(key(n)).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode("sk"), mode("sk.pub")), (0o600, 0o644));
+    // Il file è protetto proprio da quella passphrase.
+    let opens = |with: &str| russh::keys::load_secret_key(key("sk"), Some(with)).is_ok();
+    assert!(opens(&phrase) && !opens("altra"));
+
+    // Mai sopra una che c'è: il dispositivo non viene nemmeno disturbato.
+    let before = std::fs::read(key("sk")).unwrap();
+    assert!(p.create("sk", "ed25519", "", &[], &mut stop).await.0.unwrap_err().contains("esiste già"));
+    assert_eq!((std::fs::read(key("sk")).unwrap(), p.now.lock().unwrap().pins.len()), (before, 3));
+
+    // Un dispositivo che conosce solo l'altro tipo, e non ha un PIN.
+    p.set(|n| (n.pin, n.old) = (String::new(), true));
+    assert!(p.create("ec", "ed25519", "", &[], &mut stop).await.0.unwrap_err().contains("riprova con l'altro"));
+    p.create("ec", "ecdsa", "", &[], &mut stop).await.0.unwrap();
+    p.set(|n| n.old = false);
+
+    // Installate con la funzione dell'app, in una casa finta: quella vera non si tocca.
+    let home = p.path("casa");
+    std::fs::create_dir_all(home.join(".ssh")).unwrap();
+    let s = Server::start(NEW, &format!("SetEnv HOME={0} ZDOTDIR={0} HISTFILE=/dev/null", home.display())).await;
+    std::os::unix::fs::symlink(s.path("authorized"), home.join(".ssh/authorized_keys")).unwrap();
+    let c = s.go(s.session(), &[]).await.0.unwrap();
+    assert_eq!(c.exec("echo $HOME").await.unwrap().trim(), home.display().to_string());
+    for n in ["sk.pub", "ec.pub"] {
+        shellhen_lib::keys::install(&c, &std::fs::read_to_string(key(n)).unwrap()).await.unwrap();
+    }
+    c.disconnect().await;
+
+    // Un vero ssh-agent, che può caricare solo questa libreria; la passphrase la chiede a un programma della prova.
+    let sock = p.path("a");
+    let _agent = vero::Kept::start("ssh-agent", &["-D", "-P", p.library.to_str().unwrap(), "-a", sock.to_str().unwrap()], Stdio::null());
+    while !sock.exists() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let says = p.path("dice");
+    std::fs::write(&says, format!("#!/bin/sh\necho {phrase}\n")).unwrap();
+    std::fs::set_permissions(&says, std::fs::Permissions::from_mode(0o700)).unwrap();
+    for n in ["sk", "ec"] {
+        let out = Command::new("ssh-add").arg("-S").arg(&p.library).arg(key(n)).env("SSH_AUTH_SOCK", &sock)
+            .env("SSH_ASKPASS", &says).env("SSH_ASKPASS_REQUIRE", "force").stdin(Stdio::null()).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let session = Session { key_path: key(n).display().to_string(), agent: sock.display().to_string(), ..s.session() };
+        let (c, touches) = s.touching(session.clone()).await;
+        let c = c.unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert_eq!((c.exec("echo ciao").await.unwrap().as_str(), touches.len()), ("ciao\n", 2));
+        c.disconnect().await;
+        // Tolto: si capisce, anche dall'agent vero.
+        p.set(|n| n.gone = true);
+        assert!(failed(s.touching(session).await.0).contains("Il dispositivo di sicurezza non ha firmato"));
+        p.set(|n| n.gone = false);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chiave_in_un_dispositivo_non_riuscita_o_annullata() {
+    let Some(p) = Plugged::new() else { return };
+    let (go, mut stop) = watch::channel(false);
+    let temp = || std::fs::read_dir(std::env::temp_dir()).unwrap().flatten().map(|e| e.path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("shk-")).collect::<std::collections::HashSet<_>>();
+    let before = temp();
+    p.set(|n| n.gone = true);
+    let (r, asks, touches) = p.create("k", "ed25519", "", &[], &mut stop).await;
+    assert!(r.unwrap_err().contains("Nessun dispositivo di sicurezza trovato"));
+    assert!(asks.is_empty() && touches.last() == Some(&false));
+
+    // Rinunciare al PIN non ne fa provare uno vuoto: il dispositivo conta gli errori.
+    p.set(|n| (n.gone, n.pin, n.pins) = (false, "482913".into(), vec![]));
+    let (r, asks, _) = p.create("k", "ed25519", "", &[], &mut stop).await;
+    assert_eq!((r.unwrap_err().as_str(), asks.len()), ("Interrotto", 1));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(p.now.lock().unwrap().pins, [""]);
+    let (r, asks, _) = p.create("k", "ed25519", "", &["1", "2", "3", "4"], &mut stop).await;
+    assert!(r.unwrap_err().contains("PIN sbagliato troppe volte"));
+    assert!(asks.len() <= 3, "{}", asks.len());
+
+    // Annullata mentre il dispositivo aspetta il tocco: chi gli parlava si ferma, e non resta niente.
+    p.set(|n| (n.pin, n.still, n.pins) = (String::new(), true, vec![]));
+    let now = p.now.clone();
+    let cancel = tokio::spawn(async move {
+        while now.lock().unwrap().pins.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        go.send_replace(true);
+    });
+    let r = tokio::time::timeout(Duration::from_secs(20), p.create("k", "ed25519", "", &[], &mut stop)).await.expect("non si è fermata").0;
+    assert_eq!(r.unwrap_err(), "Interrotto");
+    cancel.await.unwrap();
+    let mut clean = false;
+    for _ in 0..100 {
+        // Le cartelle dell'altra prova se ne vanno da sole.
+        clean = p.now.lock().unwrap().left == 1 && temp().is_subset(&before);
+        if clean {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(clean, "resta acceso chi parla con il dispositivo, o una cartella: {:?}", temp().difference(&before));
+    assert!(p.files().is_empty(), "{:?}", p.files());
 }
 
 #[tokio::test]
