@@ -298,6 +298,25 @@ async fn il_ritorno_non_segue_i_link() {
     }
 }
 
+/// The line stalls while the file is being saved, and wakes up once the time is over: the new
+/// file must not land after the old one has come back.
+#[tokio::test(flavor = "multi_thread")]
+async fn la_modifica_non_arriva_dopo_il_ritorno() {
+    let Some(s) = Server::start().await else { return };
+    let c = s.conn().await.unwrap();
+    std::fs::create_dir_all(s.path("radice/etc/nginx/conf.d")).unwrap();
+    s.write("radice/etc/nginx/conf.d/a.conf", "vecchio\n");
+    // Only the script that writes works inside a closed folder of its own.
+    // It may be a link to the real program.
+    let _ = std::fs::remove_file(s.path("sha256sum"));
+    s.fake("sha256sum", "d=${0%/*}; case $PWD in */.shellhen-*) : >\"$d/fermo\"; sleep 9; : >\"$d/ripreso\";; esac\nexec shasum -a 256");
+    let r = s.run(&c, s.file("nginx", "/etc/nginx/conf.d/a.conf", "nuovo\n").await, 4).await.unwrap();
+    assert_eq!(r.state, "back", "{r:?}");
+    assert!(s.path("fermo").exists() && !s.path("ripreso").exists(), "il ritorno doveva arrivare prima");
+    until(|| s.path("ripreso").exists() && std::fs::read_dir(s.path("radice/etc/nginx/conf.d")).unwrap().count() == 1).await;
+    assert_eq!(s.read("radice/etc/nginx/conf.d/a.conf"), "vecchio\n");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn una_regola_che_chiude_fuori_sparisce_da_sola() {
     let Some(s) = Server::start().await else { return };

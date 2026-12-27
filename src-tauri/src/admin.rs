@@ -496,11 +496,13 @@ pub(crate) fn lines(data: &[u8]) -> Vec<u8> {
 /// Sostituisce il file solo se è ancora `base`; con `base` vuota lo crea, solo se non c'è.
 /// `mode` e `owner` valgono per un file nuovo: di uno che c'era non cambiano.
 pub(crate) async fn write(conn: &Conn, path: &str, data: &[u8], base: &str, mode: Option<u32>, owner: Option<(u32, u32)>, why: &str) -> Res<Done> {
-    write_with(&mut Op::new(conn), path, data, base, mode, owner, why).await
+    write_with(&mut Op::new(conn), path, data, base, mode, owner, why, "").await
 }
 
-/// Come [`write`], dentro un'operazione già cominciata.
-pub(crate) async fn write_with(op: &mut Op<'_>, path: &str, data: &[u8], base: &str, mode: Option<u32>, owner: Option<(u32, u32)>, why: &str) -> Res<Done> {
+/// Like [`write`], inside an operation that has already begun. `gate`: shell code that runs
+/// just before an existing file changes, and can still stop everything with `end @tardi`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn write_with(op: &mut Op<'_>, path: &str, data: &[u8], base: &str, mode: Option<u32>, owner: Option<(u32, u32)>, why: &str, gate: &str) -> Res<Done> {
     let conn = op.conn;
     let now = look(op, path, past::MAX).await?;
     let mut kept = None;
@@ -522,7 +524,7 @@ pub(crate) async fn write_with(op: &mut Op<'_>, path: &str, data: &[u8], base: &
         }
         None => {}
     }
-    let done = replace(op, &now.real, data, base, mode, owner).await;
+    let done = replace(op, &now.real, data, base, mode, owner, gate).await;
     let maybe = |e: &String| e == LOST || e.starts_with(BROKEN);
     if let Some(file) = kept.filter(|_| done != Ok(Done::Saved) && !done.as_ref().is_err_and(maybe)) {
         let _ = std::fs::remove_file(file);
@@ -530,9 +532,9 @@ pub(crate) async fn write_with(op: &mut Op<'_>, path: &str, data: &[u8], base: &
     done
 }
 
-fn writer(real: &str, len: usize, base: &str, mode: Option<u32>, owner: Option<(u32, u32)>) -> Res<String> {
+fn writer(real: &str, len: usize, base: &str, mode: Option<u32>, owner: Option<(u32, u32)>, gate: &str) -> Res<String> {
     Ok(format!(
-        "f={} d={DRAFT}{} b={len} s= h={} p={:o} o={}\n{STAT}{ROOM}{WRITE}{SPILL}",
+        "f={} d={DRAFT}{} b={len} s= h={} p={:o} o={}\n{STAT}{ROOM}{WRITE}{gate}{SPILL}",
         quote(check(real)?),
         uuid::Uuid::new_v4().simple(),
         quote(base),
@@ -541,8 +543,8 @@ fn writer(real: &str, len: usize, base: &str, mode: Option<u32>, owner: Option<(
     ))
 }
 
-async fn replace(op: &mut Op<'_>, real: &str, data: &[u8], base: &str, mode: Option<u32>, owner: Option<(u32, u32)>) -> Res<Done> {
-    let script = writer(real, data.len(), base, mode, owner)?;
+async fn replace(op: &mut Op<'_>, real: &str, data: &[u8], base: &str, mode: Option<u32>, owner: Option<(u32, u32)>, gate: &str) -> Res<Done> {
+    let script = writer(real, data.len(), base, mode, owner, gate)?;
     let out = op.script(&script, &lines(data), 120 + data.len() as u64 / 50_000).await?;
     let text = String::from_utf8_lossy(&out.data);
     let mut said = text.lines();
@@ -552,6 +554,7 @@ async fn replace(op: &mut Op<'_>, real: &str, data: &[u8], base: &str, mode: Opt
         "@cambiato" => Ok(Done::Changed(look(op, real, past::MAX).await?.file.map(|f| f.0))),
         "@spazio" => Err(format!("Spazio esaurito sul server. {SAME}")),
         "@interrotto" => Err(format!("Il server non ha ricevuto tutto il file. {SAME}")),
+        "@tardi" => Err(crate::safe::LATE.into()),
         "@no" => Err(format!("Questo file non si può scrivere nemmeno come amministratore. {SAME}")),
         "@rotto" => {
             let n = said.next().unwrap_or_default();
@@ -795,7 +798,7 @@ mod tests {
             let dir = tmp.path().canonicalize().unwrap();
             let f = dir.join("l'ora -n");
             let run = |base: &str| {
-                let script = writer(f.to_str().unwrap(), 5, base, Some(0o640), None).unwrap();
+                let script = writer(f.to_str().unwrap(), 5, base, Some(0o640), None, "").unwrap();
                 let id = script.split_once(" d=").unwrap().1.split_once(' ').unwrap().0.to_string();
                 let mut c = Command::new(sh).args(["-c", &script]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
                 std::io::Write::write_all(&mut c.stdin.take().unwrap(), &lines(b"nuovo")).unwrap();
@@ -825,7 +828,7 @@ mod tests {
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "{sh}: avanzi");
         }
         // Alcuni server piccoli (dropbear) non accettano comandi oltre 9000 byte.
-        let script = quote(&writer("/etc/nginx/sites-enabled/default", 5_000_000, &mark(b""), None, None).unwrap());
+        let script = quote(&writer("/etc/nginx/sites-enabled/default", 5_000_000, &mark(b""), None, None, "").unwrap());
         let sent = quote(&format!("{PATH}{RAISE}set -- sh -c {}", quote(&script))).len();
         assert!(sent < 9000, "{sent}");
     }

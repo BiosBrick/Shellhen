@@ -29,6 +29,11 @@ const WAIT: &str = include_str!("safe/aspetta.sh");
 const KEEP: &str = include_str!("safe/tieni.sh");
 const BACK: &str = include_str!("safe/ritorno.sh");
 const SEEN: &str = include_str!("safe/guarda.sh");
+/// The new file must never land after the return. This side says it is writing, then checks that
+/// the return has not begun; the return begins, then waits for whoever is writing.
+const GATE: &str = r#"trap 'rm -f "$D/scrivo"' EXIT
+(: >"$D/scrivo") && [ -e "$P" ] || end @tardi
+"#;
 /// Solo i sistemi su cui il ritorno è stato pensato, e solo con systemd acceso.
 const SYSTEM: &str = r#"id=$(. "$R/etc/os-release"; echo " $ID $ID_LIKE ") 2>/dev/null
 name=$(. "$R/etc/os-release"; echo "$PRETTY_NAME") 2>/dev/null
@@ -104,7 +109,7 @@ fn other(name: &str) -> String {
     format!("Qui non posso proteggerti: funziona solo su Debian, Ubuntu e famiglia Red Hat, e questo server è {name}")
 }
 const NO_SYSTEMD: &str = "Qui non posso proteggerti: su questo server manca systemd, che esegue il ritorno";
-const LATE: &str = "Il tempo è scaduto prima della conferma";
+pub(crate) const LATE: &str = "Il tempo è scaduto prima della conferma";
 const CHANGED: &str = "Nel frattempo qualcun altro ha cambiato il file";
 const BUSY: &str = "Su questo server c'è già una modifica protetta in corso: aspetta che finisca";
 
@@ -199,7 +204,8 @@ pub async fn run<F: Future<Output = Res<Arc<Conn>>>>(conn: &Conn, dial: impl Fn(
     let work = async {
         tell(Step { what: "apply", left: left() });
         if let Change::File { path, base, .. } = &change {
-            match admin::write_with(&mut op, &format!("{root}{path}"), &data, base, None, None, "sicura").await? {
+            let gate = format!("D={}/run/shellhen-ritorno P=$D/pronto.{id}\n{GATE}", quote(root));
+            match admin::write_with(&mut op, &format!("{root}{path}"), &data, base, None, None, "sicura", &gate).await? {
                 Done::Saved => {}
                 Done::Changed(_) => return Err(CHANGED.to_string()),
                 Done::Exists | Done::Direct => return Err("Il file non c'è più".into()),
