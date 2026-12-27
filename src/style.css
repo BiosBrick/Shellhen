@@ -554,6 +554,8 @@ dialog.wizard[open] { display: flex; flex-direction: column; }
 .details .field { margin-bottom: 14px; }
 .details .field > span { font-weight: 500; }
 :is(.details, dialog form) :is(input:not([type="checkbox"]), select) { padding: 8px 10px; border-radius: 9px; }
+/* WebKit sul Mac ignora lo spazio interno dei menu e la loro altezza minima: senza questa restano più bassi dei campi. */
+:is(.details, dialog form) select { height: 37px; }
 dialog form > h2 { font-size: 20px; letter-spacing: -.01em; margin-bottom: 16px; }
 dialog .field > span { font-weight: 500; }
 dialog form > menu button { padding: 8px 18px; border-radius: 10px; }
