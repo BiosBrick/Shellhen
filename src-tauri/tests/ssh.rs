@@ -404,8 +404,9 @@ async fn password_chiesta_una_volta_sola() {
     assert_eq!(log.lock().unwrap().len(), 1);
 }
 
+/// A slow computer needs patience: typed text alone can wait 15 seconds for tmux to be ready.
 async fn wait_for(buf: &Arc<Mutex<Vec<u8>>>, needle: &str) {
-    for _ in 0..200 {
+    for _ in 0..1200 {
         if String::from_utf8_lossy(&buf.lock().unwrap()).contains(needle) {
             return;
         }
@@ -1349,7 +1350,7 @@ async fn tunnel_senza_terminale_si_riconnette() {
     echoes(TcpStream::connect(("localhost", back().await)).await.unwrap()).await;
 
     k.stop("s", "a").await;
-    assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
+    closes(port).await;
     k.stop("s", "b").await;
     assert!(k.list().is_empty());
 }
