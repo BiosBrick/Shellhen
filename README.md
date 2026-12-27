@@ -64,7 +64,7 @@ Folders, tags, favorites and notes. Production servers stand out in red.
 - Press **Record**, work as usual, press **Stop**: commands, results and output are kept, and recognized secrets are masked.
 - Turn a recording into a step-by-step guide, correct it and export it as Markdown. Failed commands are left out and risky ones carry a warning.
 - **Repeat a guide on other servers**: remove or correct steps, turn names and addresses into variables and start with the first server, one step at a time. The others follow in waves only if the first gets to the end; if a step ends differently it stops and you decide. Risky commands and production servers ask every time, editors and commands that ask questions are recognized, and there is a report at the end. A guide can also be exported as a shell script.
-- An optional local AI model writes the explanations, with nothing leaving your computer. It needs 8 GB of memory, 16 recommended. It is tested by hand only on Macs with Apple silicon, where it uses the graphics card; elsewhere, from the next version, only the processor works and it can be slow. The app checks your computer and tests its speed before offering the download. It is a 3.35 GB download, made only when you ask for it in Settings. Commands are always the ones you ran. Read the text through: a model can be wrong.
+- An optional local AI model writes the explanations, with nothing leaving your computer. It needs 8 GB of memory, 16 recommended. It is tested by hand only on Macs with Apple silicon, where it uses the graphics card; elsewhere only the processor works and it can be slow. The app checks your computer and tests its speed before offering the download. It is a 3.35 GB download, made only when you ask for it in Settings. Commands are always the ones you ran. Read the text through: a model can be wrong.
 - The same model explains an error: select the text or start from a failed command, then **Explain**. It says what happened, the likely causes and the commands to look closer, which are only written: you run them. In a test with common errors the answer was useful in 14 out of 31, as judged by an AI: [method and results](docs/ai-quality.md).
 
 ### Files
@@ -122,11 +122,11 @@ Download Shellhen from the [latest release](https://github.com/BiosBrick/Shellhe
 | System | Packages | Status |
 | --- | --- | --- |
 | macOS (Apple Silicon) | `.dmg` | Tested by hand |
-| macOS (Intel) | None yet | CI runs the tests on it but has never produced a package; not yet tested by hand |
-| Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip`, from the next version | Built and tested by CI, not yet tested by hand |
-| Windows (ARM) | `-setup.exe`, `-portable.zip`, from the next version | Built and tested by CI, not yet tested by hand; the local AI engine is built and included, but nobody has tried it there |
+| macOS (Intel) | `.dmg` | Built and tested by CI, not yet tested by hand |
+| Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip` | Built and tested by CI, not yet tested by hand |
+| Windows (ARM) | `-setup.exe`, `-portable.zip` | Built and tested by CI, not yet tested by hand; the local AI engine is built and included, but nobody has tried it there |
 | Linux (x64) | `.deb`, `.rpm` | Built and tested by CI, not yet tested by hand |
-| Linux (ARM) | `.deb`, `.rpm`, from the next version | Built and tested by CI, not yet tested by hand |
+| Linux (ARM) | `.deb`, `.rpm` | Built and tested by CI, not yet tested by hand |
 
 > [!NOTE]
 > The packages are not signed, so Windows and macOS may show a warning the first time you open the app.
