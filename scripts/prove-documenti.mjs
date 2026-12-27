@@ -1,7 +1,10 @@
 // What the documents say about versions, systems and the CI, compared with the files they talk about.
 //   npm run prove:unita
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 const read = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
@@ -52,4 +55,20 @@ test("nella CI il motore AI non può mancare, su nessun sistema", () => {
 
 test("la CI percorre le schermate della guida", () => {
   assert.match(read(".github/workflows/interfaccia.yml"), /run: npm run immagini -- --verifica\n/);
+});
+
+test("the list of components has what the attestation asks for", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shn-"));
+  try {
+    const make = (n) => {
+      execFileSync(process.execPath, ["scripts/licenze.mjs", "--sbom", join(dir, n)], { stdio: "ignore" });
+      return JSON.parse(readFileSync(join(dir, n), "utf8"));
+    };
+    const [a, b] = [make("a"), make("b")];
+    assert.ok(a.bomFormat === "CycloneDX" && a.specVersion && a.components.length > 100);
+    assert.match(a.serialNumber, /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.equal(a.serialNumber, b.serialNumber);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
