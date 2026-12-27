@@ -5,6 +5,7 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { address, isMac, uid } from "./api";
 import { jumpOf } from "./defaults";
 import { guess, Keyboard, Sender, zones, type Gesture } from "./rdp-keys";
+import { Speaker } from "./rdp-sound";
 import type { Tab, View } from "./terminal";
 import { fail, h, toast } from "./ui";
 import { engine, tr } from "./i18n";
@@ -24,6 +25,8 @@ export function rdpTab(tab: Tab, outside: () => Promise<void>): View {
     h("button", { type: "button", onclick: () => void Promise.resolve(run()).catch(fail) }, text);
   let id = "";
   let disposed = false;
+  const speaker = new Speaker();
+  let [sound, mute] = [!!s.sound, false];
 
   const post = (action: unknown) => (id ? invoke("rdp_do", { id, action }) : Promise.resolve());
   const sender = new Sender((list) => post({ input: list }));
@@ -37,14 +40,30 @@ export function rdpTab(tab: Tab, outside: () => Promise<void>): View {
     for (const down of [true, false]) for (const k of [0x1d, 0x38, 0xe053]) send({ key: [k, down] });
     input.focus();
   });
+  // Il suono si concorda entrando: accenderlo dopo vuol dire ricollegarsi. Zittirlo no.
+  const noise = button("", () => {
+    if (!sound) { sound = true; return connect(); }
+    hush(!mute);
+    input.focus();
+  });
+  const label = () => {
+    noise.textContent = !sound ? tr("Accendi il suono") : mute ? tr("Riattiva il suono") : tr("Togli il suono");
+    noise.title = sound ? "" : tr("Il desktop si ricollega, poi il suono del server si sente qui");
+  };
+  const hush = (on: boolean) => {
+    mute = on;
+    if (on) speaker.stop();
+    label();
+    void post({ mute });
+  };
   const again = button(tr("Riconnetti"), () => connect());
   const other = button(tr("Apri con il programma del sistema"), () => outside());
-  const el = h("div", { className: "view" }, h("header", { className: "tall" }, status, give, take, cad, other, again), screen);
+  const el = h("div", { className: "view" }, h("header", { className: "tall" }, status, give, take, cad, noise, other, again), screen);
 
   const set = (live: boolean, text: string, over = !live) => {
     view.live = live;
     status.textContent = text;
-    for (const b of [give, take, cad]) b.hidden = !live;
+    for (const b of [give, take, cad, noise]) b.hidden = !live;
     again.hidden = other.hidden = !over;
     screen.classList.toggle("off", !live);
     tab.changed();
@@ -53,6 +72,13 @@ export function rdpTab(tab: Tab, outside: () => Promise<void>): View {
   const size = (): [number, number] => [Math.round(screen.clientWidth), Math.round(screen.clientHeight)];
 
   function receive(m: Message) {
+    // Il suono ha una fila e una conferma sue: non deve contare tra i disegni.
+    if (m instanceof ArrayBuffer && new Uint8Array(m, 0, 1)[0] === 3) {
+      try { if (sound && !mute) speaker.play(m); }
+      catch (e) { hush(true); fail(e); }
+      finally { void post("heard"); }
+      return;
+    }
     if (m instanceof ArrayBuffer) {
       // Il motore ne manda altri solo dopo questa conferma: vale anche per ciò che non si riesce a disegnare.
       try {
@@ -65,6 +91,8 @@ export function rdpTab(tab: Tab, outside: () => Promise<void>): View {
     if (m.ready !== undefined) {
       keys = new Keyboard(send, s.keyboard, layout, m.ready, isMac);
       set(true, tr`Connesso a ${address(s)}`);
+      label();
+      if (mute) void post({ mute });
       // La scheda può avere cambiato misura mentre si entrava.
       resized();
       // Chi intanto scrive altrove non perde il fuoco.
@@ -91,6 +119,7 @@ export function rdpTab(tab: Tab, outside: () => Promise<void>): View {
   }
 
   function close() {
+    speaker.stop();
     if (id) void invoke("rdp_close", { id });
     id = "";
   }
@@ -105,7 +134,7 @@ export function rdpTab(tab: Tab, outside: () => Promise<void>): View {
       const ch = new Channel<Message>();
       ch.onmessage = (m) => { if (id === mine) receive(m); };
       const [w, height] = size();
-      await invoke("rdp_connect", { connId: tab.connId, id: mine, session: s, size: [w || 1280, height || 800], layout: parseInt(layout, 16), onOutput: ch });
+      await invoke("rdp_connect", { connId: tab.connId, id: mine, session: { ...s, sound }, size: [w || 1280, height || 800], layout: parseInt(layout, 16), onOutput: ch });
       // Chiusa mentre si apriva.
       if (id !== mine) void invoke("rdp_close", { id: mine });
     } catch (e) {

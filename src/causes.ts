@@ -26,7 +26,7 @@ export function clean(t: Trouble): Trouble {
 }
 
 /** I segni con cui il modello riconosce l'inizio di un ordine, scritti da un server, non devono valere. */
-const inert = (t: string) => t.replace(/<(?=[|/\w])|(?<=[|\w])>/g, (c) => (c === "<" ? "< " : " >"));
+export const inert = (t: string) => t.replace(/<(?=[|/\w])|(?<=[|\w])>/g, (c) => (c === "<" ? "< " : " >"));
 
 /** Della risposta contano l'inizio e la fine: di solito l'errore sta in fondo. */
 const HEAD = 15;

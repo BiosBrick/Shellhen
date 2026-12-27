@@ -35,6 +35,15 @@ export function options(platform, arch) {
 /** Su Windows ARM i sorgenti chiedono Clang, che Visual Studio offre come variante. */
 export const generator = (platform, arch) => (platform !== "win32" ? [] : arch === "arm64" ? ["-A", "ARM64", "-T", "ClangCL"] : ["-A", "x64"]);
 
+/**
+ * Con chi firmare il motore su Mac: la stessa identità dell'app, che Tauri legge dalla stessa variabile.
+ * Senza certificato resta la firma ad hoc. L'ora certificata la chiede ad Apple, quindi solo con un certificato.
+ */
+export function signing(env = process.env) {
+  const who = env.APPLE_SIGNING_IDENTITY?.trim() || "-";
+  return { who, args: ["-f", "-s", who, "--options", "runtime", ...(who === "-" ? [] : ["--timestamp"])] };
+}
+
 function main() {
   const { platform, arch } = process;
   const OPTIONS = options(platform, arch);
@@ -43,6 +52,12 @@ function main() {
   const bin = join(out, platform === "win32" ? "shellhen-ai.exe" : "shellhen-ai");
   const stamp = `${COMMIT}\n${[...(OPTIONS ?? []), ...generator(platform, arch)].join("\n")}\n`;
   const stampFile = join(cache, "fatto.txt");
+  const { who, args } = signing();
+  /** Va scritto anche chi ha firmato: un motore già pronto può avere la firma di prima. */
+  const sign = () => {
+    if (platform === "darwin") execFileSync("codesign", [...args, bin], { stdio: ["ignore", "ignore", "inherit"] });
+    writeFileSync(stampFile, platform === "darwin" ? `${stamp}FIRMA=${who}\n` : stamp);
+  };
   mkdirSync(out, { recursive: true });
 
   /** L'app si compila lo stesso, e dice che il motore non c'è. La cartella fa parte del pacchetto. */
@@ -53,10 +68,14 @@ function main() {
   };
   if (!OPTIONS) return without("Questo computer non è tra quelli previsti.");
   const same = (a, b) => a.split("\n").sort().join() === b.split("\n").sort().join();
-  if (existsSync(bin) && existsSync(stampFile) && same(readFileSync(stampFile, "utf8"), stamp)) return console.log("Motore AI: già pronto.");
-  // Nei pacchetti ufficiali e su Mac non deve mancare. Chi sviluppa su Linux o Windows può non volerlo,
-  // e su Windows ARM la compilazione non è ancora stata provata: meglio l'app senza motore che niente app.
-  const must = platform === "darwin" || (!!process.env.CI && !(platform === "win32" && arch === "arm64"));
+  const [made, signer] = existsSync(bin) && existsSync(stampFile) ? readFileSync(stampFile, "utf8").split("FIRMA=") : [""];
+  if (same(made, stamp)) {
+    if (platform !== "darwin" || signer?.trim() === who) return console.log("Motore AI: già pronto.");
+    sign();
+    return console.log("Motore AI: già pronto, firmato di nuovo.");
+  }
+  // It must never be missing from the official packages or on a Mac. Developers on Linux or Windows may not want it.
+  const must = platform === "darwin" || !!process.env.CI;
   if (!must) {
     try {
       execFileSync("cmake", ["--version"], { stdio: "ignore" });
@@ -86,7 +105,6 @@ function main() {
   // Visual Studio mette ogni configurazione in una cartella sua.
   copyFileSync(join(build, platform === "win32" ? "bin/Release/llama-server.exe" : "bin/llama-server"), bin);
   if (platform !== "win32") execFileSync("strip", [platform === "darwin" ? "-x" : "-s", bin], { stdio: "ignore" });
-  if (platform === "darwin") execFileSync("codesign", ["-f", "-s", "-", bin], { stdio: "ignore" });
 
   // Licenze del motore e del codice di terzi che contiene.
   const found = [];
@@ -110,7 +128,7 @@ function main() {
     "compilato dai sorgenti senza modifiche. Licenze sue e del codice che contiene:",
     ...found.map((p) => [p, readFileSync(join(src, p), "utf8").trim()]).concat(inside).map(([p, t]) => `\n${"=".repeat(78)}\n${p}\n${"=".repeat(78)}\n${t}`), "",
   ].join("\n"));
-  writeFileSync(stampFile, stamp);
+  sign();
   rmSync(build, { recursive: true, force: true });
   console.log(`Motore AI pronto, ${(statSync(bin).size / 1e6).toFixed(1)} MB.`);
 }

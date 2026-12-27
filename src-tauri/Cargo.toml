@@ -55,8 +55,8 @@ rustls-native-certs = "0.8"
 # Il file comune ai propri computer: un formato noto, che si apre anche senza Shellhen.
 age = { version = "0.13", default-features = false }
 drag = "2.2"
-# Desktop remoto di Windows dentro una scheda: protocollo e decodifica dello schermo.
-ironrdp = { version = "0.19", features = ["connector", "session", "graphics", "input", "displaycontrol", "dvc", "svc", "cliprdr"] }
+# Desktop remoto di Windows dentro una scheda: protocollo, decodifica dello schermo e suono.
+ironrdp = { version = "0.19", features = ["connector", "session", "graphics", "input", "displaycontrol", "dvc", "svc", "cliprdr", "rdpsnd", "rdpdr"] }
 ironrdp-tokio = "0.14"
 # Il certificato di un desktop: chi dice di essere, e la sua chiave.
 x509-cert = "0.3"

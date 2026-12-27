@@ -7,7 +7,7 @@ How Shellhen is put together, for people who want to change it. It takes five mi
 - **The interface**, in `src/`: TypeScript without a framework, drawn by the system's web view. It shows things and asks questions. `index.html` loads `src/boot.ts`, which reads the settings and then loads `src/main.ts`.
 - **The engine**, in `src-tauri/src/`: Rust. It opens connections, reads and writes files, and keeps the secrets.
 
-[Tauri](https://tauri.app) joins them in one program. Comments in the code are in Italian; the name and the first line of each file say what it is for.
+[Tauri](https://tauri.app) joins them in one program. New comments are in English, and older ones are still in Italian: [CONTRIBUTING.md](https://github.com/BiosBrick/Shellhen/blob/main/CONTRIBUTING.md#comments-in-the-code) says when to translate them. The name and the first line of each file say what it is for.
 
 ## How they talk
 
@@ -38,6 +38,8 @@ What the interface may ask of Tauri itself (window, dialogs, clipboard) is liste
 ## Where secrets are
 
 Passwords, passphrases and the key that encrypts versions and history go through one module, `secrets.rs`. Behind it there is either the system keychain or the encrypted vault (`vault.rs`), which can be locked. `managers.rs` reads a password from the person's own password manager. `unlock.rs` asks the person to unlock the vault and waits. Never use the keychain directly. The design, in Italian, is in [segreti.md](segreti.md).
+
+`enroll.rs` creates a key on a security key with the computer's `ssh-keygen`. Shellhen is also its `SSH_ASKPASS` program: started that way, it only carries the question to the app and the answer back, through a channel like the one of the agents (`gate.rs`). The tests use a fake device (`tests/vero/dispositivo.c`) with the real `ssh-keygen`, `ssh-agent` and `sshd`.
 
 ## Places that are not SFTP
 

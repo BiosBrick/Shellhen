@@ -9,6 +9,10 @@ You can write in English or Italian.
 
 New here? Read [docs/architecture.md](docs/architecture.md): how the two parts talk, what happens when a connection opens, where to add a command. To run the app from source, see [Development](README.md#development).
 
+## Comments in the code
+
+Write new comments in English. When you change a file whose comments are in Italian, translate them in the same pull request, without touching the code around them. Leave the other files alone: there is no single big rewrite. Texts for people stay in Italian in the code: see [Translations](#translations).
+
 ## Interface tests
 
 `npm run prove` builds a test version of the app and uses it like a person would: new connection, fingerprint, terminal, split, tunnel, reconnection, upload, edit, keyboard only, change of language. It works on macOS and Linux and needs the OpenSSH server (`openssh-server`; on Linux also `sudo mkdir -p /run/sshd`).
@@ -42,7 +46,7 @@ The help is in `docs/guide/it` and `docs/guide/en`, with the same file names. Th
 - Use titles, lists, notes (`>`), `code`, links and images. Nothing else is drawn in the app.
 - A new page also goes in both `index.md`. An error page also goes in `docs/guide/errori.json`, with the messages that open it.
 - `npm run prove:unita` stops on broken links, missing translations, buttons that no longer exist and errors without a page.
-- `npm run immagini` makes the images again, in both languages, in Chrome, Edge or Chromium with invented data. Run it when a screen in the guide changes, and look at the result. Add `-- --verifica` to only check the help.
+- `npm run immagini` makes the images again, in both languages, in Chrome, Edge or Chromium with invented data. Run it when a screen in the guide changes, and look at the result. Add `-- --verifica` to only check: it opens every screen of the guide and every page of the help, and writes no files. GitHub runs it on every pull request. It does not notice an image that has become old: look at them yourself.
 
 If a change touches passwords, keys or data from outside, update `security.md` in both languages. Write only what the code does, and never describe a vulnerability that has not been published.
 
@@ -56,7 +60,7 @@ A rule decides whether something is wrong on a server, from data that was alread
 
 ## Explanations of errors
 
-`prove/spiega/errori.json` is a set of common errors, some of them with text that tries to give orders to the model. With the engine built and the model downloaded from the app, `npm run spiega -- <model.gguf>` asks the real model about each one and writes `prove/spiega/risultati.json`, with how many answers name the right cause and suggest a command that only reads. Read the answers before publishing the number. The tests in `scripts/prove-spiega.mjs` use a fake model that obeys the server, and need nothing.
+`prove/spiega/errori.json` is a set of common errors, some of them with text that tries to give orders to the model. With the engine built and the model downloaded from the app, `npm run spiega -- <model.gguf>` asks the real model about each one and writes `prove/spiega/risultati.json`, with how many answers name the right cause and suggest a command that only reads. Read the answers before publishing the number: [docs/ai-quality.md](docs/ai-quality.md) says how, and `scripts/prove-qualita.mjs` fails until every answer has its mark. `npm run guide -- <model.gguf>` does the same for the guides, with the invented recordings in `prove/guida/registrazioni.json`. The tests in `scripts/prove-spiega.mjs` use a fake model that obeys the server, and need nothing.
 
 ## Accessibility
 
@@ -75,6 +79,8 @@ Lists that can become long draw only what is in view: use `Rows` or `lazily` fro
 ## Random data and known vulnerabilities
 
 `cargo test` also gives random data to the code that reads input from outside (`src-tauri/src/fuzz.rs`), for a moment on every pull request and for longer every week. If a test fails it prints `FUZZ_SEME`: run it again with `FUZZ_SEME=123 cargo test fuzz::name`. For a longer run, use `FUZZ_SECONDI=60 cargo test fuzz`.
+
+The safe change is also tested on a real system, with real systemd, firewall and sudo (`src-tauri/tests/sicura_vera.rs`). That test locks SSH out on purpose, so never run it on your computer: the `Modifica sicura` workflow runs it on a throwaway machine. It refuses to start unless it is on Linux and `SHELLHEN_PROVA_VERA` says that this computer may be changed.
 
 To measure file transfers with a distant server, run `cargo test --test velocita -- --include-ignored --nocapture` in `src-tauri`: it adds 40 ms of round trip and prints the times. `cargo test --test ssh velocita -- --ignored --nocapture` does the same with a real OpenSSH server.
 

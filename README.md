@@ -64,8 +64,8 @@ Folders, tags, favorites and notes. Production servers stand out in red.
 - Press **Record**, work as usual, press **Stop**: commands, results and output are kept, and recognized secrets are masked.
 - Turn a recording into a step-by-step guide, correct it and export it as Markdown. Failed commands are left out and risky ones carry a warning.
 - **Repeat a guide on other servers**: remove or correct steps, turn names and addresses into variables and start with the first server, one step at a time. The others follow in waves only if the first gets to the end; if a step ends differently it stops and you decide. Risky commands and production servers ask every time, editors and commands that ask questions are recognized, and there is a report at the end. A guide can also be exported as a shell script.
-- An optional local AI model writes the explanations, with nothing leaving your computer. It needs 8 GB of memory, 16 recommended. It is tested by hand only on Macs with Apple silicon, where it uses the graphics card; elsewhere, from the next version, only the processor works and it can be slow. The app checks your computer before offering the download. It is a 3.35 GB download, made only when you ask for it in Settings. Commands are always the ones you ran. Read the text through: a model can be wrong.
-- The same model explains an error: select the text or start from a failed command, then **Explain**. It says what happened, the likely causes and the commands to look closer, which are only written: you run them.
+- An optional local AI model writes the explanations, with nothing leaving your computer. It needs 8 GB of memory, 16 recommended. It is tested by hand only on Macs with Apple silicon, where it uses the graphics card; elsewhere only the processor works and it can be slow. The app checks your computer and tests its speed before offering the download. It is a 3.35 GB download, made only when you ask for it in Settings. Commands are always the ones you ran. Read the text through: a model can be wrong.
+- The same model explains an error: select the text or start from a failed command, then **Explain**. It says what happened, the likely causes and the commands to look closer, which are only written: you run them. In a test with common errors the answer was useful in 14 out of 31, as judged by an AI: [method and results](docs/ai-quality.md).
 
 ### Files
 
@@ -112,7 +112,7 @@ Folders, tags, favorites and notes. Production servers stand out in red.
 | **Import** | From PuTTY, WinSCP, FileZilla, Remmina, CSV and `~/.ssh/config`, with a preview and an undo; passwords in those files are never read; sessions export without passwords; everything in one file to move to another computer |
 | **Several computers** | Connections, identities, recipes and folder defaults in an encrypted file, in a folder of yours or on your own server: changes merge item by item and you decide conflicts. No service in between; [how it works](docs/dati-condivisi.md) (in Italian) |
 | **Team** | A read-only catalog from a file, Git, an https address, an Ansible inventory or a command: you see what changes before updating, and everyone uses their own identity |
-| **Keys** | Ed25519 key creation and installation on the server |
+| **Keys** | Ed25519 key creation, also on a [security key](docs/guide/en/security-key.md) (beta), and installation on the server |
 | **Optional** | X11 forwarding and ssh-agent forwarding, off until you enable them. For graphical windows, a guide helps you install the X server, start it and open a test window |
 
 ## Installation
@@ -122,11 +122,11 @@ Download Shellhen from the [latest release](https://github.com/BiosBrick/Shellhe
 | System | Packages | Status |
 | --- | --- | --- |
 | macOS (Apple Silicon) | `.dmg` | Tested by hand |
-| macOS (Intel) | `.dmg`, from the next version | Built and tested by CI, not yet tested by hand |
-| Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip`, from the next version | Built and tested by CI, not yet tested by hand |
-| Windows (ARM) | `-setup.exe`, `-portable.zip`, from the next version | Built and tested by CI, not yet tested by hand; it may lack the local AI |
+| macOS (Intel) | `.dmg` | Built and tested by CI, not yet tested by hand |
+| Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip` | Built and tested by CI, not yet tested by hand |
+| Windows (ARM) | `-setup.exe`, `-portable.zip` | Built and tested by CI, not yet tested by hand; the local AI engine is built and included, but nobody has tried it there |
 | Linux (x64) | `.deb`, `.rpm` | Built and tested by CI, not yet tested by hand |
-| Linux (ARM) | `.deb`, `.rpm`, from the next version | Built and tested by CI, not yet tested by hand |
+| Linux (ARM) | `.deb`, `.rpm` | Built and tested by CI, not yet tested by hand |
 
 > [!NOTE]
 > The packages are not signed, so Windows and macOS may show a warning the first time you open the app.
@@ -240,6 +240,7 @@ npm run tauri dev
 | `npm run velocita` | Measures speed and memory: see [CONTRIBUTING.md](CONTRIBUTING.md#speed) |
 | `npm run licenze` | Checks licenses and updates the list |
 | `npm run vulnerabilita` | Checks dependencies for known vulnerabilities |
+| `npm run spiega`, `npm run guide` | Measure the quality of the AI model: see [docs/ai-quality.md](docs/ai-quality.md) |
 | `npm run motore` | Builds the AI engine (needs CMake); the build runs it for you. On Windows and Linux, without CMake, the app is built without it |
 
 How the parts work together: [docs/architecture.md](docs/architecture.md).
@@ -266,7 +267,7 @@ src-tauri/src/     Rust engine
   gate.rs          AI agents: local channel for the same user only
   mcp.rs           AI agents: the shellhen mcp connector
   net.rs           Telnet, VNC and the system RDP client
-  rdp.rs           Remote desktop in a tab: certificate, sign-in, screen
+  rdp.rs           Remote desktop in a tab: certificate, sign-in, screen, sound
   serial.rs        serial port: line settings, signals, device names
   x11.rs           graphical windows from servers: access check, X server, test window
   modem.rs         file sending with XMODEM, YMODEM and ZMODEM

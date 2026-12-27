@@ -64,8 +64,8 @@ Cartelle, etichette, preferiti e note. I server in produzione si riconoscono dal
 - Premi **Registra**, lavora come sempre, premi **Ferma**: restano comandi, esiti e risposte, con i segreti riconosciuti coperti.
 - Trasforma una registrazione in una guida passo per passo, correggila ed esportala in Markdown. I comandi falliti restano fuori e quelli rischiosi hanno un avviso.
 - **Ripeti una guida su altri server**: togli o correggi i passi, trasforma nomi e indirizzi in variabili e parti dal primo server, un passo alla volta. Gli altri seguono a ondate solo se il primo arriva in fondo; se un passo finisce in modo diverso ci si ferma e decidi tu. Comandi rischiosi e server in produzione chiedono ogni volta, editor e comandi che fanno domande vengono riconosciuti, e alla fine c'è un resoconto. La guida si esporta anche come script per la shell.
-- Un modello AI locale, facoltativo, scrive le spiegazioni senza che nulla esca dal computer. Servono 8 GB di memoria, consigliati 16. È provato a mano solo sui Mac con Apple Silicon, dove usa la scheda grafica; altrove, dalla prossima versione, lavora solo il processore e può essere lento. L'app controlla il computer prima di proporre lo scaricamento. Sono 3,35 GB, scaricati solo se lo chiedi dalle Impostazioni. I comandi sono sempre quelli che hai eseguito tu. Rileggi il testo: un modello può sbagliare.
-- Lo stesso modello spiega un errore: seleziona il testo o parti da un comando non riuscito, poi **Spiega**. Dice che cosa è successo, le cause probabili e i comandi per guardare meglio, che vengono solo scritti: li esegui tu.
+- Un modello AI locale, facoltativo, scrive le spiegazioni senza che nulla esca dal computer. Servono 8 GB di memoria, consigliati 16. È provato a mano solo sui Mac con Apple Silicon, dove usa la scheda grafica; altrove lavora solo il processore e può essere lento. L'app controlla il computer e ne prova la velocità prima di proporre lo scaricamento. Sono 3,35 GB, scaricati solo se lo chiedi dalle Impostazioni. I comandi sono sempre quelli che hai eseguito tu. Rileggi il testo: un modello può sbagliare.
+- Lo stesso modello spiega un errore: seleziona il testo o parti da un comando non riuscito, poi **Spiega**. Dice che cosa è successo, le cause probabili e i comandi per guardare meglio, che vengono solo scritti: li esegui tu. In una prova con errori comuni la risposta è stata utile in 14 su 31, a giudizio di un'AI: [metodo e risultati](docs/qualita-ai.md).
 
 ### File
 
@@ -112,7 +112,7 @@ Cartelle, etichette, preferiti e note. I server in produzione si riconoscono dal
 | **Importazione** | Da PuTTY, WinSCP, FileZilla, Remmina, CSV e `~/.ssh/config`, con anteprima e annullamento; le password in quei file non vengono mai lette; esportazione delle sessioni senza password; tutto in un file per cambiare computer |
 | **Più computer** | Connessioni, identità, ricette e valori delle cartelle in un file cifrato, in una cartella tua o su un tuo server: le modifiche si uniscono voce per voce e i conflitti li decidi tu. Nessun servizio in mezzo; [come funziona](docs/dati-condivisi.md) |
 | **Squadra** | Un catalogo in sola lettura da un file, da Git, da un indirizzo https, da un inventario Ansible o da un comando: vedi che cosa cambia prima di aggiornare, e ognuno usa la propria identità |
-| **Chiavi** | Creazione Ed25519 e installazione sul server |
+| **Chiavi** | Creazione Ed25519, anche in un [dispositivo di sicurezza](docs/guide/it/security-key.md) (beta), e installazione sul server |
 | **Facoltativi** | X11 forwarding e inoltro di ssh-agent, spenti finché non li attivi. Per le finestre grafiche una guida aiuta a installare il server X, avviarlo e aprire una finestra di prova |
 
 ## Installazione
@@ -122,11 +122,11 @@ Scarica Shellhen dall'[ultima versione](https://github.com/BiosBrick/Shellhen/re
 | Sistema | Pacchetti | Stato |
 | --- | --- | --- |
 | macOS (Apple Silicon) | `.dmg` | Provato a mano |
-| macOS (Intel) | `.dmg`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano |
-| Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano |
-| Windows (ARM) | `-setup.exe`, `-portable.zip`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano; può mancare l'AI locale |
+| macOS (Intel) | `.dmg` | Compilato e testato dalla CI, da provare a mano |
+| Windows (x64) | `.msi`, `-setup.exe`; `-portable.zip` | Compilato e testato dalla CI, da provare a mano |
+| Windows (ARM) | `-setup.exe`, `-portable.zip` | Compilato e testato dalla CI, da provare a mano; il motore dell'AI locale è compilato e incluso, ma lì nessuno l'ha provato |
 | Linux (x64) | `.deb`, `.rpm` | Compilato e testato dalla CI, da provare a mano |
-| Linux (ARM) | `.deb`, `.rpm`, dalla prossima versione | Compilato e testato dalla CI, da provare a mano |
+| Linux (ARM) | `.deb`, `.rpm` | Compilato e testato dalla CI, da provare a mano |
 
 > [!NOTE]
 > I pacchetti non sono firmati, quindi Windows e macOS possono mostrare un avviso alla prima apertura.
@@ -240,6 +240,7 @@ npm run tauri dev
 | `npm run velocita` | Misura velocità e memoria: vedi [CONTRIBUTING.md](CONTRIBUTING.md#speed) |
 | `npm run licenze` | Controlla le licenze e aggiorna l'elenco |
 | `npm run vulnerabilita` | Cerca vulnerabilità note nelle dipendenze |
+| `npm run spiega`, `npm run guide` | Misurano la qualità del modello AI: vedi [docs/qualita-ai.md](docs/qualita-ai.md) |
 | `npm run motore` | Compila il motore AI (serve CMake); la compilazione lo esegue da sola. Su Windows e Linux, senza CMake, l'app si compila senza |
 
 Come lavorano insieme le parti: [docs/architecture.md](docs/architecture.md), in inglese.
@@ -266,7 +267,7 @@ src-tauri/src/     Motore in Rust
   gate.rs          Agenti AI: canale locale per il solo utente
   mcp.rs           Agenti AI: il connettore shellhen mcp
   net.rs           Telnet, VNC e il client RDP del sistema
-  rdp.rs           Desktop remoto in una scheda: certificato, accesso, schermo
+  rdp.rs           Desktop remoto in una scheda: certificato, accesso, schermo, suono
   serial.rs        porta seriale: linea, segnali, nomi dei dispositivi
   x11.rs           finestre grafiche dei server: controllo di accesso, server X, finestra di prova
   modem.rs         invio di file con XMODEM, YMODEM e ZMODEM

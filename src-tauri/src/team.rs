@@ -146,7 +146,7 @@ fn repository(url: &str) -> Res<()> {
 // ---- lettura ----
 
 /// Aperta dal desktop l'app non conosce le cartelle aggiunte dalla shell.
-fn with_path(c: &mut Command) {
+pub(crate) fn with_path(c: &mut Command) {
     #[cfg(unix)]
     c.env("PATH", format!("{}:/opt/homebrew/bin:/usr/local/bin", std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into()))).process_group(0);
     #[cfg(windows)]
@@ -154,7 +154,7 @@ fn with_path(c: &mut Command) {
 }
 
 /// Ferma il programma e quelli che ha avviato.
-async fn kill(child: &mut tokio::process::Child) {
+pub(crate) async fn kill(child: &mut tokio::process::Child) {
     if let Some(id) = child.id() {
         #[cfg(unix)]
         let _ = Command::new("/bin/kill").args(["-KILL", "--", &format!("-{id}")]).stderr(Stdio::null()).status().await;
@@ -519,7 +519,7 @@ pub fn plan(source: &Source, data: &[u8], all: &[Session], shared: &Shared) -> R
             }
             (s.auth, s.key_path, s.certificate, s.agent, s.agent_key) = ("auto".into(), String::new(), String::new(), String::new(), String::new());
             (s.user, s.tls) = (new.user.clone(), new.tls.clone());
-            (s.legacy, s.agent_forward, s.x11, s.share_clipboard) = (false, false, false, false);
+            (s.legacy, s.agent_forward, s.x11, s.share_clipboard, s.sound) = (false, false, false, false, false);
             moved.push(s.id.clone());
         } else {
             // Una cartella diversa può avere un'altra identità: non la prende da sola.

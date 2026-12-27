@@ -2,6 +2,7 @@
 //   npm run licenze                aggiorna LICENZE-TERZE-PARTI.txt
 //   npm run licenze -- --verifica  controlla soltanto, senza scrivere
 //   npm run licenze -- --sbom FILE scrive l'elenco dei componenti (SBOM, formato CycloneDX)
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -101,8 +102,12 @@ if (sbom > 0) {
   const commit = /COMMIT = "(\w+)"/.exec(readFileSync("scripts/motore.mjs", "utf8"))[1];
   const engine = { type: "library", "bom-ref": "llama.cpp", name: "llama.cpp", version: commit, purl: `pkg:github/ggml-org/llama.cpp@${commit}`, licenses: [{ expression: "MIT" }] };
   const own = { type: "application", name, version, licenses: [{ expression: "Apache-2.0" }] };
+  const parts = { metadata: { component: own }, components: [engine, ...items.map(component)] };
+  // The attestation refuses a list without a serial number. The same list always gets the same one.
+  const hex = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+  const serial = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
   writeFileSync(process.argv[sbom + 1], `${JSON.stringify({
-    bomFormat: "CycloneDX", specVersion: "1.5", version: 1, metadata: { component: own }, components: [engine, ...items.map(component)],
+    bomFormat: "CycloneDX", specVersion: "1.5", serialNumber: `urn:uuid:${serial}`, version: 1, ...parts,
   }, null, 1)}\n`);
   process.exit(0);
 }

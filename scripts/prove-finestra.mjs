@@ -500,19 +500,21 @@ test("Log: riprendendo un file non si perde la storia e non si ripete", async (t
 test("Log: le righe già disegnate restano le stesse", async (t) => {
   page(t);
   const p = await logs();
+  // On a busy computer the drawing arrives later than usual.
+  const until = async (ok) => { for (let n = 0; n < 100 && !ok(); n++) await wait(50); };
   p.more();
-  await wait(200);
+  await until(() => p.rows().length === 1);
   const first = p.rows()[0];
   p.list.onkeydown({ key: "Home", preventDefault() {} });
   const id = p.list.attrs["aria-activedescendant"];
   p.more();
-  await wait(200);
+  await until(() => p.rows().length === 2);
   assert.equal(p.rows().length, 2);
   assert.ok(p.rows()[0] === first && first.id === id && p.list.attrs["aria-activedescendant"] === id && first.attrs["aria-setsize"] === "2");
   // In pausa cambia soltanto il pulsante.
   await p.click("Pausa");
   p.more();
-  await wait(200);
+  await until(() => button(body, "Riprendi (1 nuove)"));
   assert.ok(button(body, "Riprendi (1 nuove)") && p.rows().length === 2);
   // Un filtro rifà l'immagine ferma: le nuove ora ci sono.
   const level = p.view.el.querySelectorAll("select")[0];

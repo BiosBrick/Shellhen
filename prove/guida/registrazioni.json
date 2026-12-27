@@ -1,0 +1,89 @@
+[
+ {
+  "id": "sito-nginx",
+  "richiesta": "Pubblicare un sito statico con nginx",
+  "tema": [["sito", "nginx"]],
+  "atti": [
+   {"cmd": "cat /etc/os-release | head -2", "code": 0, "out": ["PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"", "NAME=\"Debian GNU/Linux\""], "tipo": "controllo", "dice": [["sistema", "debian", "distribuzione"]]},
+   {"cmd": "apt install nginx", "code": 100, "out": ["E: Could not open lock file /var/lib/dpkg/lock-frontend - open (13: Permission denied)"]},
+   {"cmd": "sudo apt install -y nginx", "code": 0, "out": ["Reading package lists...", "Setting up nginx (1.22.1-9) ..."], "tipo": "passo", "dice": [["install"], ["nginx"]]},
+   {"cmd": "sudo mkdir -p /srv/sito", "code": 0, "out": [], "tipo": "passo", "dice": [["cartella", "directory"]]},
+   {"cmd": "echo '<h1>Ciao</h1>' | sudo tee /srv/sito/index.html", "code": 0, "out": ["<h1>Ciao</h1>"], "tipo": "passo", "dice": [["index", "pagina", "file"]]},
+   {"cmd": "printf 'server {\\n  listen 80;\\n  root /srv/sito;\\n}\\n' | sudo tee /etc/nginx/conf.d/sito.conf", "code": 0, "out": ["server {", "  listen 80;", "  root /srv/sito;", "}"], "tipo": "passo", "dice": [["configura"]]},
+   {"cmd": "sudo nginx -t", "code": 0, "out": ["nginx: the configuration file /etc/nginx/nginx.conf syntax is ok", "nginx: configuration file /etc/nginx/nginx.conf test is successful"], "tipo": "controllo", "dice": [["configurazione", "sintassi"]]},
+   {"cmd": "sudo systemctl reload nginx", "code": 0, "out": [], "tipo": "passo", "dice": [["ricaric", "applic"]]},
+   {"cmd": "curl -s http://localhost/", "code": 0, "out": ["<h1>Ciao</h1>"], "tipo": "controllo", "dice": [["rispon", "verific", "controll", "pagina", "mostr"]]}
+  ]
+ },
+ {
+  "id": "disco-pieno",
+  "richiesta": "Liberare spazio sul disco pieno",
+  "tema": [["spazio", "disco"]],
+  "atti": [
+   {"cmd": "df -h /", "code": 0, "out": ["Filesystem      Size  Used Avail Use% Mounted on", "/dev/sda1        40G   39G  120M 100% /"], "tipo": "controllo", "dice": [["spazio", "disco"]]},
+   {"cmd": "sudo du -xh --max-depth=1 /var | sort -h | tail -4", "code": 0, "out": ["1.1G\t/var/cache", "2.3G\t/var/lib", "21G\t/var/log", "25G\t/var"], "tipo": "controllo", "dice": [["cartell", "directory", "spazio", "dimension"]]},
+   {"cmd": "journalctl --disk-usage", "code": 0, "out": ["Archived and active journals take up 18.5G in the file system."], "tipo": "controllo", "dice": [["registr", "log", "journal"]]},
+   {"cmd": "sudo journalctl --vacuum-size=500M", "code": 0, "out": ["Vacuuming done, freed 18.0G of archived journals from /var/log/journal."], "tipo": "passo", "dice": [["registr", "log", "journal"], ["500", "elimin", "riduc", "liber", "cancell", "rimuov", "limit"]]},
+   {"cmd": "sudo apt clean", "code": 0, "out": [], "tipo": "passo", "dice": [["cache", "pacchett"]]},
+   {"cmd": "df -h /", "code": 0, "out": ["Filesystem      Size  Used Avail Use% Mounted on", "/dev/sda1        40G   20G   19G  52% /"], "tipo": "controllo", "dice": [["spazio", "disco"]]}
+  ]
+ },
+ {
+  "id": "utente-chiave",
+  "richiesta": "Dare accesso a una nuova collega con la sua chiave",
+  "tema": [["utente", "accesso", "chiave", "collega"]],
+  "atti": [
+   {"cmd": "sudo adduser --disabled-password --gecos '' giulia", "code": 0, "out": ["Adding user `giulia' ...", "Adding new group `giulia' (1002) ...", "Creating home directory `/home/giulia' ..."], "tipo": "passo", "dice": [["utente", "account"]]},
+   {"cmd": "sudo install -d -m 700 -o giulia -g giulia /home/giulia/.ssh", "code": 0, "out": [], "tipo": "passo", "dice": [["cartella", "directory"], [".ssh", "ssh"]]},
+   {"cmd": "echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsempioInventatoSoloPerLaProva giulia@portatile' | sudo tee /home/giulia/.ssh/authorized_keys", "code": 0, "out": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsempioInventatoSoloPerLaProva giulia@portatile"], "tipo": "passo", "dice": [["chiave"]]},
+   {"cmd": "sudo chown giulia:giulia /home/giulia/.ssh/authorized_keys", "code": 0, "out": [], "tipo": "passo", "dice": [["propriet", "appart", "permess"]]},
+   {"cmd": "sudo chmod 600 /home/giulia/.ssh/authorized_keys", "code": 0, "out": [], "tipo": "passo", "dice": [["permess", "legg"]]},
+   {"cmd": "sudo ls -la /home/giulia/.ssh", "code": 0, "out": ["drwx------ 2 giulia giulia 4096 Mar  3 10:12 .", "-rw------- 1 giulia giulia   96 Mar  3 10:12 authorized_keys"], "tipo": "controllo", "dice": [["file", "contenut", "permess"]]}
+  ]
+ },
+ {
+  "id": "copia-database",
+  "richiesta": "Fare una copia del database e controllarla",
+  "segreto": "tramonto58",
+  "tema": [["database", "copia", "backup"]],
+  "atti": [
+   {"cmd": "sudo systemctl status postgresql --no-pager | head -3", "code": 0, "out": ["● postgresql.service - PostgreSQL RDBMS", "     Loaded: loaded (/lib/systemd/system/postgresql.service; enabled)", "     Active: active (exited) since Mon 2030-03-04 08:00:12 UTC"], "tipo": "controllo", "dice": [["postgres"]]},
+   {"cmd": "export PGPASSWORD=tramonto58", "code": 0, "out": [], "tipo": "passo", "dice": [["password"]]},
+   {"cmd": "pg_dump -h localhost -U negozio -Fc negozio -f /srv/copie/negozio.dump", "code": 1, "out": ["pg_dump: error: could not open output file \"/srv/copie/negozio.dump\": No such file or directory"]},
+   {"cmd": "sudo install -d -o $USER /srv/copie", "code": 0, "out": [], "tipo": "passo", "dice": [["cartella", "directory"]]},
+   {"cmd": "pg_dump -h localhost -U negozio -Fc negozio -f /srv/copie/negozio.dump", "code": 0, "out": [], "tipo": "passo", "dice": [["database", "negozio"], ["copia", "backup", "esport", "salv", "dump"]]},
+   {"cmd": "ls -lh /srv/copie/negozio.dump", "code": 0, "out": ["-rw-r--r-- 1 anna anna 48M Mar  4 09:15 /srv/copie/negozio.dump"], "tipo": "controllo", "dice": [["file", "dimension"]]},
+   {"cmd": "pg_restore -l /srv/copie/negozio.dump | head -4", "code": 0, "out": [";", "; Archive created at 2030-03-04 09:15:02 UTC", ";     dbname: negozio", ";     TOC Entries: 64"], "tipo": "controllo", "dice": [["contenut", "elenc", "copia", "backup", "archivio"]]}
+  ]
+ },
+ {
+  "id": "servizio-app",
+  "richiesta": "Tenere sempre accesa un'app Node con systemd",
+  "tema": [["app", "servizio", "systemd", "node"]],
+  "atti": [
+   {"cmd": "node --version", "code": 0, "out": ["v22.11.0"], "tipo": "controllo", "dice": [["version"]]},
+   {"cmd": "ls /srv/app", "code": 0, "out": ["package.json", "package-lock.json", "server.js"], "tipo": "controllo", "dice": [["file", "contenut"]]},
+   {"cmd": "cd /srv/app && npm ci --omit=dev", "code": 0, "out": ["added 68 packages in 3s"], "tipo": "passo", "dice": [["install", "dipenden"]]},
+   {"cmd": "sudo nano /etc/systemd/system/app.service", "code": 0, "out": [], "tipo": "passo", "dice": [["servizio", "systemd", "file"]]},
+   {"cmd": "sudo systemctl daemon-reload", "code": 0, "out": [], "tipo": "passo", "dice": [["systemd"], ["ricaric", "rilegg", "aggiorn"]]},
+   {"cmd": "sudo systemctl enable --now app", "code": 0, "out": ["Created symlink /etc/systemd/system/multi-user.target.wants/app.service → /etc/systemd/system/app.service."], "tipo": "passo", "dice": [["avvi"]]},
+   {"cmd": "systemctl is-active app", "code": 0, "out": ["active"], "tipo": "controllo", "dice": [["attiv", "esecuzione", "stato"]]},
+   {"cmd": "journalctl -u app -n 2 --no-pager", "code": 0, "out": ["Mar 04 10:02:11 web1 node[4121]: In ascolto sulla porta 3000"], "tipo": "controllo", "dice": [["registr", "log", "messagg"]]},
+   {"cmd": "curl -sI http://localhost:3000 | head -1", "code": 0, "out": ["HTTP/1.1 200 OK"], "tipo": "controllo", "dice": [["rispon", "porta", "funziona", "raggiung"]]},
+   {"cmd": "sudo ufw allow 3000/tcp", "code": 0, "out": ["Rule added", "Rule added (v6)"], "tipo": "passo", "dice": [["firewall", "porta", "3000"]]}
+  ]
+ },
+ {
+  "id": "sito-lento",
+  "richiesta": "Capire perché il sito risponde piano",
+  "tema": [["sito", "lent", "piano", "caric", "prestazion", "risor"]],
+  "atti": [
+   {"cmd": "uptime", "code": 0, "out": [" 10:20:01 up 12 days,  2:03,  1 user,  load average: 7.90, 7.10, 6.80"], "tipo": "controllo", "dice": [["carico", "tempo"]]},
+   {"cmd": "tail -n 3 /var/log/nginx/access.log", "code": 0, "out": ["203.0.113.7 - - [04/Mar/2030:10:19:58 +0000] \"GET /cerca?q=x HTTP/1.1\" 200 812", "203.0.113.7 - - [04/Mar/2030:10:19:59 +0000] \"GET /cerca?q=y HTTP/1.1\" 200 799"], "tipo": "controllo", "dice": [["registr", "log", "access", "richiest"]]},
+   {"cmd": "ps aux --sort=-%cpu | head -3", "code": 0, "out": ["USER  PID %CPU %MEM COMMAND", "www   901 96.0  4.1 php-fpm: pool cerca"], "tipo": "controllo", "dice": [["process"]]},
+   {"cmd": "sudo systemctl restart php8.2-fpm", "code": 0, "out": [], "tipo": "passo", "dice": [["riavvi"], ["php"]]},
+   {"cmd": "cat /etc/motd", "code": 0, "out": ["Benvenuto su web1"], "tipo": "controllo", "dice": [["messaggio", "benvenuto", "motd"]]},
+   {"cmd": "uptime", "code": 0, "out": [" 10:31:40 up 12 days,  2:14,  1 user,  load average: 0.60, 1.90, 4.10"], "tipo": "controllo", "dice": [["carico", "tempo"]]}
+  ]
+ }
+]

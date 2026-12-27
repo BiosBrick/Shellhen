@@ -29,6 +29,11 @@ const WAIT: &str = include_str!("safe/aspetta.sh");
 const KEEP: &str = include_str!("safe/tieni.sh");
 const BACK: &str = include_str!("safe/ritorno.sh");
 const SEEN: &str = include_str!("safe/guarda.sh");
+/// The new file must never land after the return. This side says it is writing, then checks that
+/// the return has not begun; the return begins, then waits for whoever is writing.
+const GATE: &str = r#"trap 'rm -f "$D/scrivo"' EXIT
+(: >"$D/scrivo") && [ -e "$P" ] || end @tardi
+"#;
 /// Solo i sistemi su cui il ritorno è stato pensato, e solo con systemd acceso.
 const SYSTEM: &str = r#"id=$(. "$R/etc/os-release"; echo " $ID $ID_LIKE ") 2>/dev/null
 name=$(. "$R/etc/os-release"; echo "$PRETTY_NAME") 2>/dev/null
@@ -37,8 +42,12 @@ case $id in *" debian "*|*" ubuntu "*|*" rhel "*|*" fedora "*|*" centos "*) ;; *
 "#;
 const NOW: &str = r#"[ -e "$P" ] || say @tornato
 systemd-run --quiet --collect --unit=shellhen-subito /bin/sh "$D/ritorno" && say @avviato"#;
-/// L'app ha letto com'è finita: i segni non servono più.
-const READ: &str = r#"rm -f "$D-tenuto.$id" "$D-tornato.$id""#;
+/// L'app ha letto com'è finita: i segni non servono più, e nemmeno il timer che li toglierebbe.
+/// Quando la cartella non c'è più il timer è già partito.
+const READ: &str = r#"n=0
+while [ -e "$D" ] && [ $n -lt 5 ]; do sleep 1; n=$((n+1)); done
+rm -f "$D-tenuto.$id" "$D-tornato.$id"
+systemctl stop shellhen-segno-$id.timer 2>/dev/null"#;
 
 #[derive(Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -73,7 +82,9 @@ fn clean(script: &str) -> String {
 
 /// Ciò che sta davanti a ogni script.
 fn head(root: &str, id: &str) -> String {
-    format!("R={} id={id}\n{}", quote(root), clean(COMMON))
+    // Quanto resta il segno: più di quanto l'app possa aspettare. Nelle prove molto meno.
+    let last = if root.is_empty() { 3600 } else { 15 };
+    format!("R={} id={id} last={last}\n{}", quote(root), clean(COMMON))
 }
 
 /// Il percorso finisce in un comando con tutti i permessi: solo i file del programma scelto.
@@ -98,7 +109,7 @@ fn other(name: &str) -> String {
     format!("Qui non posso proteggerti: funziona solo su Debian, Ubuntu e famiglia Red Hat, e questo server è {name}")
 }
 const NO_SYSTEMD: &str = "Qui non posso proteggerti: su questo server manca systemd, che esegue il ritorno";
-const LATE: &str = "Il tempo è scaduto prima della conferma";
+pub(crate) const LATE: &str = "Il tempo è scaduto prima della conferma";
 const CHANGED: &str = "Nel frattempo qualcun altro ha cambiato il file";
 const BUSY: &str = "Su questo server c'è già una modifica protetta in corso: aspetta che finisca";
 
@@ -193,7 +204,8 @@ pub async fn run<F: Future<Output = Res<Arc<Conn>>>>(conn: &Conn, dial: impl Fn(
     let work = async {
         tell(Step { what: "apply", left: left() });
         if let Change::File { path, base, .. } = &change {
-            match admin::write_with(&mut op, &format!("{root}{path}"), &data, base, None, None, "sicura").await? {
+            let gate = format!("D={}/run/shellhen-ritorno P=$D/pronto.{id}\n{GATE}", quote(root));
+            match admin::write_with(&mut op, &format!("{root}{path}"), &data, base, None, None, "sicura", &gate).await? {
                 Done::Saved => {}
                 Done::Changed(_) => return Err(CHANGED.to_string()),
                 Done::Exists | Done::Direct => return Err("Il file non c'è più".into()),
@@ -352,6 +364,12 @@ mod tests {
         assert_eq!(now(), ("nuovo".into(), 1));
         assert!(run("/usr/bin:/bin".into()));
         assert_eq!(now(), ("vecchio".into(), 1));
+    }
+
+    /// Sul serio il segno resta un'ora: più dei 1800 secondi concessi e dei 90 di attesa.
+    #[test]
+    fn il_segno_aspetta_l_app() {
+        assert!(head("", "1").starts_with("R='' id=1 last=3600\n"), "{}", head("", "1"));
     }
 
     /// Ogni script composto si legge senza errori con le shell che ci sono qui.

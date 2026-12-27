@@ -93,3 +93,34 @@ test("prima di scaricare il modello si dice che cosa aspettarsi da questo comput
   assert.match((await say({ why: "engine" }))[0], /non contiene il motore/);
   assert.deepEqual([(await say({}))[1], /diversi minuti/.test((await say({ slow: "yes" }))[1]), /non ne vale la pena/.test((await say({ slow: "very" }))[1])], ["", true, true]);
 });
+
+test("la velocità si prova una volta sola, prima di proporre lo scaricamento", async () => {
+  const start = (answer) => {
+    const out = {};
+    const asked = [];
+    const status = { phase: "absent", have: 0, total: 1, why: "", memory: 0, slow: "yes" };
+    const deps = { "@tauri-apps/api/core": { invoke: async (cmd) => { asked.push(cmd); return cmd === "ai_status" ? status : answer(); }, Channel: class {} }, "./i18n": { tr: (t, ...v) => (typeof t === "string" ? t : t.reduce((a, p, i) => a + v[i - 1] + p)) } };
+    new Function("exports", "require", ts.transpile(read("src/ai.ts"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }))(out, (k) => deps[k] ?? {});
+    return { out, asked };
+  };
+  const see = async (answer) => {
+    const { out, asked } = start(answer);
+    // Rileggere lo stato non misura nulla: lo fa chi sta per proporre lo scaricamento.
+    await out.refreshAi();
+    assert.deepEqual(asked, ["ai_status"]);
+    assert.equal(out.measured(), false);
+    out.measured();
+    await new Promise((r) => setTimeout(r));
+    for (let i = 0; i < 3; i++) { await out.refreshAi(); assert.equal(out.measured(), true); }
+    assert.equal(asked.filter((c) => c === "ai_pace").length, 1);
+    return out.pace();
+  };
+  assert.match(await see(() => 1), /circa un minuto\. È una stima/);
+  assert.match(await see(() => 7), /circa 7 minuti\. È una stima/);
+  assert.match(await see(() => 45), /non ne vale la pena/);
+  // Se la prova non riesce si dice ciò che si sa, e lo scaricamento resta possibile.
+  assert.match(await see(() => { throw new Error("no"); }), /senza scheda grafica/);
+  // Senza misura non c'è il pulsante.
+  const [waiting, offer] = read("src/preferences.ts").split('phase === "absent"').slice(1);
+  assert.ok(waiting.startsWith(" && !measured()") && !waiting.includes("downloadModel") && offer.includes("downloadModel"));
+});

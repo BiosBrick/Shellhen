@@ -23,6 +23,7 @@ One page for each task and for each common error. In the app you find them under
 - [The computer is not answering](error-timeout.md)
 - [Access denied](error-sign-in.md)
 - [The security key does not sign](error-security-key.md)
+- [The key is not created on the security key](error-new-security-key.md)
 - [The server key has changed](error-host-key.md)
 - [The server only knows old methods](error-old-device.md)
 - [The connection drops](error-lost.md)

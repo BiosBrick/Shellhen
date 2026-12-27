@@ -26,7 +26,7 @@ Cambiano insieme, perché mescolarli darebbe qualcosa che nessuno ha scritto: in
 
 ### Che cosa chiede un sì
 
-Le modifiche normali passano da sole se il file è in una cartella. Si fermano e si mostrano: i conflitti, le eliminazioni, i comandi che partono connettendosi, l'inoltro dell'agent, X11, i metodi vecchi, una connessione S3, WebDAV o FTP in chiaro, gli appunti condivisi con un Desktop remoto e il suo programma esterno, un'identità di qui su un server nuovo, un cambio di indirizzo o di strada (jump host e proxy, anche quelli della cartella), l'uscita dalla produzione. Con un cambio di indirizzo o di strada la password salvata si toglie.
+Le modifiche normali passano da sole se il file è in una cartella. Si fermano e si mostrano: i conflitti, le eliminazioni, i comandi che partono connettendosi, l'inoltro dell'agent, X11, i metodi vecchi, una connessione S3, WebDAV o FTP in chiaro, gli appunti condivisi con un Desktop remoto, il suo suono e il suo programma esterno, un'identità di qui su un server nuovo, un cambio di indirizzo o di strada (jump host e proxy, anche quelli della cartella), l'uscita dalla produzione. Con un cambio di indirizzo o di strada la password salvata si toglie.
 
 Se una password di qui non era ancora stata confrontata con il file, per esempio perché **Anche le password** si accende dopo, e nel file ce n'è un'altra, si chiede quale vale.
 
@@ -44,7 +44,7 @@ Una sorgente in sola lettura: un file, un file in un repository Git, un indirizz
 
 - Ciò che arriva si mostra e aspetta un sì. Tra controllo e sì i dati non si rileggono: vale ciò che si è visto.
 - Le connessioni stanno nel catalogo, dentro una cartella della sorgente, con `team` uguale al suo id. Sorgente irraggiungibile, vuota o con righe illeggibili: nessuna viene tolta.
-- Dalla sorgente si prendono solo nome, cartella, protocollo, indirizzo, porta, utente, jump host, proxy di rete, cartella di partenza e regione di S3, WebDAV e FTP, ambiente, etichette e note. Il resto si ignora: comandi, variabili, agent, X11, tunnel, metodi vecchi, connessioni in chiaro, appunti condivisi, programma esterno del Desktop remoto, chiavi e identità.
+- Dalla sorgente si prendono solo nome, cartella, protocollo, indirizzo, porta, utente, jump host, proxy di rete, cartella di partenza e regione di S3, WebDAV e FTP, ambiente, etichette e note. Il resto si ignora: comandi, variabili, agent, X11, tunnel, metodi vecchi, connessioni in chiaro, appunti condivisi, suono e programma esterno del Desktop remoto, chiavi e identità.
 - Utente, ambiente, etichette e note cambiati qui restano come li ha voluti la persona. `team.json` conserva l'ultima versione della sorgente per riconoscerli.
 - Una connessione che sparisce dalla sorgente resta, e diventa della persona, se qui è diversa dall'ultima versione della sorgente o se serve da jump host a un'altra connessione o a una cartella. Altrimenti si toglie, con la sua password salvata.
 - Un jump host vale solo se è nella stessa sorgente. Altrimenti la connessione si ferma, invece di diventare diretta.

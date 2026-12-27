@@ -2,6 +2,7 @@
 //! leggono qui, con IronRDP: alla pagina arrivano solo le zone cambiate, già a colori.
 //! Tutto ciò che manda il server è ritenuto ostile: misure, durata e memoria hanno un limite.
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -36,6 +37,9 @@ use ironrdp::pdu::rdp::capability_sets::{InputFlags, MajorPlatformType};
 use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
 use ironrdp::pdu::rdp::server_error_info::{ErrorInfo, ProtocolIndependentCode};
 use ironrdp::pdu::Action;
+use ironrdp::rdpdr::{NoopRdpdrBackend, Rdpdr};
+use ironrdp::rdpsnd::client::{Rdpsnd, RdpsndClientHandler};
+use ironrdp::rdpsnd::pdu::{AudioFormat, PitchPdu, VolumePdu, WaveFormat};
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
 use ironrdp_tokio::{FramedWrite, MovableTokioFramed, NetworkClient};
@@ -64,6 +68,12 @@ const FLYING: u32 = 2;
 const PIECES: u32 = 4096;
 /// Testo negli appunti, in un verso o nell'altro.
 const CLIP: usize = 4 << 20;
+/// Suono tenuto da parte mentre la pagina è occupata, in millisecondi: oltre si perde il più vecchio, non si resta indietro.
+const LAG: usize = 500;
+/// Pezzi di suono mandati alla pagina e non ancora ricevuti.
+const PLAYING: u32 = 4;
+/// Un messaggio dei canali senza un limite loro, suono e dispositivi: un'onda sta in 64 KB.
+const MESSAGE: usize = 128 << 10;
 /// La misura della scheda cambia di continuo mentre si trascina un bordo.
 const CALM: Duration = Duration::from_millis(300);
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -89,6 +99,8 @@ pub struct Setup {
     pub size: (u16, u16),
     /// Disposizione dei tasti dichiarata al server, come la numera Windows.
     pub layout: u32,
+    /// Il suono si chiede al server solo se la persona lo ha acceso.
+    pub sound: bool,
     /// I certificati già accettati: vedi [`Consents`].
     pub trusted: PathBuf,
     pub ask: AskFn,
@@ -107,6 +119,8 @@ pub enum Out {
     Pointer(Vec<u8>),
     /// "default" oppure "none"
     Cursor(&'static str),
+    /// Frequenza (u32), canali (u16), poi campioni a 16 bit: sempre prima il byte basso.
+    Sound(Vec<u8>),
     Clip(String),
     Note(String),
     Exit(String),
@@ -135,6 +149,10 @@ pub enum Cmd {
     Size(u16, u16),
     /// La pagina ha mostrato un disegno o una freccia.
     Shown,
+    /// La pagina ha ricevuto un pezzo di suono.
+    Heard,
+    /// Con `true` il suono si ferma qui e alla pagina non arriva più.
+    Mute(bool),
     /// Il testo che il server potrà incollare: solo questo, finché non cambia.
     Give(String),
     /// Chiede il testo che il server ha negli appunti.
@@ -333,7 +351,7 @@ fn config(setup: &Setup, user: &str, password: &str) -> connector::Config {
         platform: if cfg!(windows) { MajorPlatformType::WINDOWS } else if cfg!(target_os = "macos") { MajorPlatformType::MACINTOSH } else { MajorPlatformType::UNIX },
         enable_server_pointer: true,
         request_data: None,
-        enable_audio_playback: false,
+        enable_audio_playback: setup.sound,
         enable_audio_capture: false,
         redirect_multiple_audio_devices: false,
         audio_playback_mode: None,
@@ -382,16 +400,28 @@ struct Login {
     password: String,
 }
 
-/// Un tentativo intero. `login` assente: ci si ferma dopo avere controllato il certificato.
-/// `None` = è servita una risposta della persona, si ricomincia da capo.
-async fn attempt(setup: &Setup, clip: &Arc<Mutex<Clip>>, login: Option<&Login>) -> Result<Option<(ConnectionResult, Framed)>, Fail> {
-    let stream = (setup.dial)().await?;
-    let mut framed = MovableTokioFramed::new(stream);
-    let (user, password) = login.map_or(("", ""), |l| (&l.user, &l.password));
+/// I canali sono tutti qui: ciò che non c'è, il server non lo può chiedere.
+fn connector(setup: &Setup, user: &str, password: &str, clip: &Arc<Mutex<Clip>>, sound: &Arc<Mutex<Sound>>) -> ClientConnector {
     let here = ([127, 0, 0, 1], 0).into();
     let mut client = ClientConnector::new(config(setup, user, password), here)
         .with_static_channel(DrdynvcClient::new().with_max_transport_message_size(1 << 20).with_max_message_size(1 << 20).with_dynamic_channel(DisplayControlClient::new(|_| Ok(vec![]))))
         .with_static_channel(CliprdrClient::new(Box::new(Clipboard(clip.clone()))));
+    if setup.sound {
+        // Windows apre il suono solo se c'è anche il canale dei dispositivi: qui è vuoto, senza cartelle né altro,
+        // e non dice il nome di questo computer.
+        client = client.with_static_channel(Rdpsnd::new(Box::new(Player(sound.clone())))).with_static_channel(Rdpdr::new(Box::new(NoopRdpdrBackend), "shellhen".into()));
+    }
+    client.static_channels.set_max_message_size(MESSAGE);
+    client
+}
+
+/// Un tentativo intero. `login` assente: ci si ferma dopo avere controllato il certificato.
+/// `None` = è servita una risposta della persona, si ricomincia da capo.
+async fn attempt(setup: &Setup, clip: &Arc<Mutex<Clip>>, sound: &Arc<Mutex<Sound>>, login: Option<&Login>) -> Result<Option<(ConnectionResult, Framed)>, Fail> {
+    let stream = (setup.dial)().await?;
+    let mut framed = MovableTokioFramed::new(stream);
+    let (user, password) = login.map_or(("", ""), |l| (&l.user, &l.password));
+    let mut client = connector(setup, user, password, clip, sound);
 
     let late = || "Il server non risponde come un Desktop remoto".to_string();
     let upgrade = timeout(PATIENCE, ironrdp_tokio::connect_begin(&mut framed, &mut client)).await.map_err(|_| late())?.map_err(|e| match e.kind() {
@@ -435,7 +465,7 @@ async fn recall(setup: &Setup, saved: &mut Option<Saved>) -> Option<Login> {
     Some(Login { user: setup.user.clone(), password })
 }
 
-async fn enter(setup: &Setup, clip: &Arc<Mutex<Clip>>) -> Res<(ConnectionResult, Framed)> {
+async fn enter(setup: &Setup, clip: &Arc<Mutex<Clip>>, sound: &Arc<Mutex<Sound>>) -> Res<(ConnectionResult, Framed)> {
     if setup.host.is_empty() || [&setup.host, &setup.user].iter().any(|v| v.chars().any(char::is_control)) {
         return Err("Host o utente non validi".into());
     }
@@ -447,7 +477,7 @@ async fn enter(setup: &Setup, clip: &Arc<Mutex<Clip>>) -> Res<(ConnectionResult,
     }
     let (mut remember, mut wrong) = (false, 0);
     loop {
-        match attempt(setup, clip, login.as_ref()).await {
+        match attempt(setup, clip, sound, login.as_ref()).await {
             Ok(Some(open)) => {
                 if let (true, Some(l), Some(save)) = (remember, &login, &setup.remember) {
                     save(l.password.clone()).await;
@@ -598,6 +628,86 @@ impl CliprdrBackend for Clipboard {
     fn on_unlock(&mut self, _: LockDataId) {}
 }
 
+// ---- suono ----
+
+#[derive(Debug, Default)]
+struct Sound {
+    /// Frequenza e canali di ciò che è in coda.
+    kind: (u32, u16),
+    /// Campioni interi, mai più di [`LAG`].
+    queue: VecDeque<u8>,
+    flying: u32,
+    muted: bool,
+    /// Il server non ha un formato che si sappia leggere; si dice una volta sola.
+    useless: bool,
+    told: bool,
+}
+
+impl Sound {
+    fn add(&mut self, kind: (u32, u16), data: &[u8]) {
+        if self.muted {
+            return;
+        }
+        if self.kind != kind {
+            self.queue.clear();
+            self.kind = kind;
+        }
+        let one = kind.1 as usize * 2;
+        self.queue.extend(&data[..data.len() - data.len() % one]);
+        let over = self.queue.len().saturating_sub(kind.0 as usize * LAG / 1000 * one);
+        self.queue.drain(..over);
+    }
+
+    fn next(&mut self) -> Option<Out> {
+        if self.useless && !self.told {
+            self.told = true;
+            return Some(Out::Note("Il server non offre un suono che Shellhen sa riprodurre".into()));
+        }
+        if self.flying >= PLAYING || self.queue.is_empty() {
+            return None;
+        }
+        self.flying += 1;
+        let mut v = Vec::with_capacity(6 + self.queue.len());
+        v.extend(self.kind.0.to_le_bytes());
+        v.extend(self.kind.1.to_le_bytes());
+        v.extend(self.queue.drain(..));
+        Some(Out::Sound(v))
+    }
+
+    fn mute(&mut self, on: bool) {
+        self.muted = on;
+        self.queue.clear();
+    }
+}
+
+#[derive(Debug)]
+struct Player(Arc<Mutex<Sound>>);
+
+impl Player {
+    fn sound(&self) -> std::sync::MutexGuard<'_, Sound> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl RdpsndClientHandler for Player {
+    fn get_formats(&self) -> &[AudioFormat] {
+        &[]
+    }
+    /// Solo campioni a 16 bit senza compressione, i più semplici da leggere: dei formati del server, il migliore.
+    fn choose_formats(&self, theirs: &[AudioFormat]) -> Vec<AudioFormat> {
+        let good = |f: &&AudioFormat| f.format == WaveFormat::PCM && f.bits_per_sample == 16 && (1..=2).contains(&f.n_channels) && (8000..=48000).contains(&f.n_samples_per_sec) && f.data.is_none();
+        let best = theirs.iter().filter(good).max_by_key(|f| (f.n_channels, f.n_samples_per_sec)).cloned();
+        self.sound().useless = best.is_none();
+        best.into_iter().collect()
+    }
+    fn wave(&mut self, f: &AudioFormat, _: u32, data: Cow<'_, [u8]>) {
+        self.sound().add((f.n_samples_per_sec, f.n_channels), &data);
+    }
+    fn set_volume(&mut self, _: VolumePdu) {}
+    fn set_pitch(&mut self, _: PitchPdu) {}
+    fn close(&mut self) {}
+}
+
 // ---- schermo ----
 
 /// Una zona: colonna, riga, larghezza, altezza.
@@ -717,6 +827,7 @@ struct Live<'a> {
     arrow: Option<Out>,
     flying: u32,
     clip: Arc<Mutex<Clip>>,
+    sound: Arc<Mutex<Sound>>,
     out: &'a dyn Fn(Out),
 }
 
@@ -740,6 +851,16 @@ impl Live<'_> {
             (self.out)(Out::Frame(batch(&self.image, &self.zones)));
             self.zones.clear();
             self.flying += 1;
+        }
+    }
+
+    fn sound(&self) -> std::sync::MutexGuard<'_, Sound> {
+        self.sound.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn play(&self) {
+        while let Some(o) = { self.sound().next() } {
+            (self.out)(o);
         }
     }
 
@@ -804,7 +925,8 @@ impl Live<'_> {
 async fn run(setup: Setup, mut rx: mpsc::UnboundedReceiver<Cmd>, out: &dyn Fn(Out)) -> Res<String> {
     let setup = Setup { size: fit(setup.size), ..setup };
     let clip = Arc::new(Mutex::new(Clip::default()));
-    let (r, framed) = enter(&setup, &clip).await?;
+    let sound = Arc::new(Mutex::new(Sound::default()));
+    let (r, framed) = enter(&setup, &clip, &sound).await?;
     if !r.input_flags.intersects(InputFlags::FASTPATH_INPUT | InputFlags::FASTPATH_INPUT_2) {
         return Err("Il server riceve tastiera e mouse in un modo vecchio che Shellhen non conosce: per questo desktop usa il programma del sistema".into());
     }
@@ -825,7 +947,7 @@ async fn run(setup: Setup, mut rx: mpsc::UnboundedReceiver<Cmd>, out: &dyn Fn(Ou
         pointer_software_rendering: r.pointer_software_rendering,
     }
     .build();
-    let mut live = Live { stage, image, framed, zones: vec![], arrow: None, flying: 0, clip, out };
+    let mut live = Live { stage, image, framed, zones: vec![], arrow: None, flying: 0, clip, sound, out };
     let mut keys = Database::new();
     let mut silent = 0;
     // La misura voluta dalla pagina, finché il server non la può ricevere.
@@ -833,6 +955,7 @@ async fn run(setup: Setup, mut rx: mpsc::UnboundedReceiver<Cmd>, out: &dyn Fn(Ou
 
     loop {
         live.draw();
+        live.play();
         let due = wanted.map(|w| w.1);
         let late = live.clip.lock().unwrap_or_else(|e| e.into_inner()).wanted;
         tokio::select! {
@@ -846,6 +969,11 @@ async fn run(setup: Setup, mut rx: mpsc::UnboundedReceiver<Cmd>, out: &dyn Fn(Ou
                 let Some(cmd) = cmd else { return Ok("Connessione chiusa".into()) };
                 match cmd {
                     Cmd::Shown => live.flying = live.flying.saturating_sub(1),
+                    Cmd::Heard => {
+                        let mut s = live.sound();
+                        s.flying = s.flying.saturating_sub(1);
+                    }
+                    Cmd::Mute(on) => live.sound().mute(on),
                     Cmd::Size(w, h) => wanted = Some((fit((w, h)), Instant::now() + CALM)),
                     Cmd::Give(t) => live.give(t),
                     Cmd::Take => live.take(),
@@ -1011,6 +1139,61 @@ mod tests {
     }
 
     #[test]
+    fn il_suono_in_coda_resta_poco_e_intero() {
+        let mut s = Sound::default();
+        // Un secondo in un colpo, con un campione a metà: resta l'ultimo mezzo secondo.
+        let all: Vec<u8> = (0..48000u32).flat_map(|i| [i as i16, !(i as i16)]).flat_map(i16::to_le_bytes).collect();
+        s.add((48000, 2), &[&all[..], &[7, 7, 7]].concat());
+        let Some(Out::Sound(v)) = s.next() else { panic!() };
+        assert_eq!(v[..6], [0x80, 0xbb, 0, 0, 2, 0]);
+        assert!(v[6..] == all[all.len() / 2..]);
+        // A pezzi, con la pagina ferma: pochi in volo, e la coda non cresce.
+        let mut sent = 1;
+        for _ in 0..10_000 {
+            s.add((48000, 2), &[1; 1920]);
+            sent += usize::from(s.next().is_some());
+            assert!(s.queue.len() <= 96_000);
+        }
+        assert_eq!((sent, s.queue.len()), (PLAYING as usize, 96_000));
+        // Un altro formato non si mescola con quello di prima, e da muto non si tiene niente.
+        s.add((8000, 1), &[1, 2]);
+        assert_eq!((s.kind, s.queue.len()), ((8000, 1), 2));
+        s.mute(true);
+        s.add((8000, 1), &[1, 2]);
+        assert!(s.queue.is_empty());
+    }
+
+    #[test]
+    fn dal_suono_si_accetta_solo_cio_che_si_sa_leggere() {
+        let f = |format, n_channels, n_samples_per_sec, bits_per_sample| AudioFormat { format, n_channels, n_samples_per_sec, n_avg_bytes_per_sec: 0, n_block_align: 0, bits_per_sample, data: None };
+        let p = Player(Default::default());
+        let good = f(WaveFormat::PCM, 2, 44100, 16);
+        let bad = [f(WaveFormat::AAC_MS, 2, 44100, 16), f(WaveFormat::PCM, 2, 48000, 8), f(WaveFormat::PCM, 0, 44100, 16), f(WaveFormat::PCM, 6, 48000, 16), f(WaveFormat::PCM, 2, 0, 16), f(WaveFormat::PCM, 2, u32::MAX, 16)];
+        assert_eq!(p.choose_formats(&[&bad[..], &[f(WaveFormat::PCM, 1, 48000, 16), good.clone(), f(WaveFormat::PCM, 2, 22050, 16)]].concat()), [good]);
+        assert_eq!(p.sound().next(), None);
+        // Niente di buono: la persona lo sa, una volta sola.
+        assert!(p.choose_formats(&bad).is_empty() && p.choose_formats(&[]).is_empty());
+        assert!(matches!(p.sound().next(), Some(Out::Note(_))));
+        assert_eq!(p.sound().next(), None);
+    }
+
+    #[test]
+    fn i_canali_del_suono_solo_se_acceso_e_con_un_limite() {
+        let setup = |sound| Setup {
+            host: "h".into(), port: 3389, user: String::new(), saved: None, remember: None, size: (800, 600), layout: 0, sound, trusted: PathBuf::new(),
+            ask: Arc::new(|_| Box::pin(async { None })), dial: Arc::new(|| Box::pin(async { Err("no".to_string()) })),
+        };
+        let make = |on| connector(&setup(on), "", "", &Default::default(), &Default::default());
+        assert!([Rdpsnd::NAME, Rdpdr::NAME].iter().all(|n| make(false).static_channels.get_by_channel_name(n).is_none()));
+        let mut c = make(true);
+        // Il primo pezzo di un messaggio che ne promette troppi: non si comincia a metterlo da parte.
+        let first = |size: usize| [&(size as u32).to_le_bytes()[..], &1u32.to_le_bytes(), &[0; 64]].concat();
+        assert!(c.static_channels.get_by_type_mut::<Rdpsnd>().unwrap().process(&first(MESSAGE + 1)).is_err());
+        assert!(c.static_channels.get_by_type_mut::<Rdpdr>().unwrap().process(&first(MESSAGE + 1)).is_err());
+        assert!(make(true).static_channels.get_by_type_mut::<Rdpsnd>().unwrap().process(&first(MESSAGE)).is_ok());
+    }
+
+    #[test]
     fn misure_utenti_e_nomi() {
         assert_eq!(fit((801, 10)), (800, 200));
         assert_eq!(fit((65535, 65535)), (8192, 2048));
@@ -1029,7 +1212,7 @@ mod tests {
         assert_eq!(events(&mut Database::new(), list.clone(), true).len(), 9);
         // Senza caratteri Unicode sul server, non si mandano.
         assert_eq!(events(&mut Database::new(), list, false).len(), 7);
-        for ok in [r#"{"size":[800,600]}"#, r#""shown""#, r#""take""#, r#"{"give":"x"}"#] {
+        for ok in [r#"{"size":[800,600]}"#, r#""shown""#, r#""take""#, r#"{"give":"x"}"#, r#""heard""#, r#"{"mute":true}"#] {
             assert!(serde_json::from_str::<Cmd>(ok).is_ok(), "{ok}");
         }
     }

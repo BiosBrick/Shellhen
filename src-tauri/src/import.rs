@@ -176,6 +176,7 @@ fn check(mut s: Session) -> Res<Session> {
     s.linked = false;
     s.team.clear();
     s.share_clipboard = false;
+    s.sound = false;
     // Né scegliere un altro programma di questo computer.
     s.viewer.clear();
     // Né decidere che cosa si conserva qui; un "mai" toglie e basta.

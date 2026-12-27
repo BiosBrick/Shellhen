@@ -97,6 +97,8 @@ pub struct Session {
     pub keyboard: String,
     /// Il programma del sistema può scambiare gli appunti con il server.
     pub share_clipboard: bool,
+    /// Nella scheda si sente il suono del server.
+    pub sound: bool,
 }
 
 impl Session {
@@ -247,10 +249,10 @@ mod tests {
     fn importate_senza_avvio_ne_metodi_vecchi() {
         let t = TunnelSpec { auto_start: true, ..Default::default() };
         let mut all = vec![];
-        let session = Session { host: "h".into(), port: 22, tunnels: vec![t], legacy: true, linked: true, team: "t".into(), share_clipboard: true, viewer: "system".into(), history: "on".into(), log: "on".into(), versions: "off".into(), ..Default::default() };
+        let session = Session { host: "h".into(), port: 22, tunnels: vec![t], legacy: true, linked: true, team: "t".into(), share_clipboard: true, sound: true, viewer: "system".into(), history: "on".into(), log: "on".into(), versions: "off".into(), ..Default::default() };
         crate::import::apply(&mut all, vec![crate::import::Pick { session, into: None }], &crate::identity::Shared::of(&Default::default(), &Default::default())).unwrap();
         assert!(!all[0].tunnels[0].auto_start && !all[0].legacy && !all[0].fixed());
-        assert!(!all[0].share_clipboard && all[0].viewer.is_empty());
+        assert!(!all[0].share_clipboard && !all[0].sound && all[0].viewer.is_empty());
         assert_eq!([&all[0].history, &all[0].log, &all[0].versions], ["", "", ""]);
     }
 
