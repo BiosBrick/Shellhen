@@ -281,10 +281,12 @@ dialog details summary { padding: 10px 0; }
 /* Sempre presente: se comparisse e sparisse sposterebbe gli elenchi sotto il mouse. */
 .sides { flex: 1; min-height: 0; display: flex; }
 .sides .side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
-.sides .bar { align-items: center; }
+.sides .bar { align-items: center; flex-wrap: wrap; }
+.sides .bar + .bar { flex-wrap: nowrap; }
 .sides .bar + .bar { padding-top: 0; }
-.sides .place { flex: 1; width: auto; min-width: 90px; font-weight: 600; text-overflow: ellipsis; }
+.sides .place { flex: 1; width: auto; min-width: 110px; font-weight: 600; text-overflow: ellipsis; }
 .filter { flex: 0 1 150px; width: 150px !important; }
+.sides .filter { min-width: 84px; }
 .between { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 8px; border: 1px solid var(--line); border-width: 0 1px; }
 .heads { margin: 0 6px; }
 .heads:hover { background: none; }
@@ -444,7 +446,7 @@ dialog.past { width: min(980px, 94vw); }
 .opt > select { width: 190px; flex: none; }
 .opt > div:not(.cards) { flex: 0 1 300px; }
 .opt > .inline { flex: none; flex-wrap: wrap; justify-content: flex-end; max-width: 55%; } .field > input:disabled { opacity: .5; } .opt > .inline button { white-space: nowrap; }
-.picker { display: flex; gap: 6px; } .picker .voice { flex: 1; align-self: center; overflow-wrap: anywhere; }
+.picker { display: flex; gap: 6px; } .picker:not(:has(input, select)) { flex-wrap: wrap; } .picker .voice { flex: 1; align-self: center; overflow-wrap: anywhere; }
 .picker button { flex: none; }
 .fonts { display: grid; gap: 6px; }
 .opt .sized { display: flex; align-items: center; gap: 10px; }
@@ -486,7 +488,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 17p
 .dots .dot { width: 24px; height: 24px; border-radius: 50%; outline-color: transparent; }
 .cursors .try { width: 78px; padding: 7px 0; text-align: center; background: var(--bg); font: 14px/1.3 "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
 kbd { flex: none; padding: 2px 9px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--raised); font: inherit; font-size: 12px; }
-@media (max-width: 860px) { .settings nav { flex-basis: 170px; } .preview, .set-body { padding-left: 16px; padding-right: 16px; } }
+@media (max-width: 860px) { .settings nav { flex-basis: 170px; } .settings h1 { margin-inline: 4px 0; font-size: 19px; } .preview em b { display: none; } .preview, .set-body { padding-left: 16px; padding-right: 16px; } }
 @media (prefers-reduced-motion: reduce) { .cur, .flash { animation: none; } .switch, .switch::after { transition: none; } }
 
 /* Colori d'identità: tessera con icona, usata da schede e guida */
@@ -657,6 +659,8 @@ pre.recipe mark { padding: 1px 6px; border-radius: 6px; color: var(--tone); back
 #tools { flex: none; }
 #tools .tape-btn { display: inline-flex; align-items: center; gap: 6px; width: auto; margin-right: 6px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 20px; color: var(--text); font-weight: 600; white-space: nowrap; }
 #tools .tape-btn svg { color: var(--bad); }
+/* Finestra piccola: la scritta lascia il posto alle schede; il nome resta per chi ascolta e nel suggerimento. */
+@media (max-width: 1000px) { #tools { gap: 0; padding: 0 4px; } #tools .tape-btn:not(.taping) { margin: 0; padding: 5px; border-color: transparent; } #tools .tape-btn:not(.taping) span { display: none; } }
 #tools .taping { color: var(--bad); border-color: transparent; background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .stamp .failed, .story .failed { color: var(--bad); }
 .tapes { flex: none; max-height: 40%; overflow: auto; margin: 0; padding: 4px 6px; border-top: 1px solid var(--line); }
@@ -703,7 +707,7 @@ dialog .field.check:has(small) > span:first-child { order: 0; } dialog .field.ch
 .guides > section { flex: 1; min-width: 0; overflow: auto; padding: 24px 30px 60px; }
 .guide { max-width: 760px; margin: 0 auto; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.guide-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; } .guide-tools .primary { padding: 7px 16px; border-radius: 10px; }
+.guide-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; } .guide-tools .primary { padding: 7px 16px; border-radius: 10px; }
 .guide .quiet { padding: 6px 10px; }
 .ask { margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 13%, var(--panel)), var(--panel) 60%); }
 .ask .field { display: grid; gap: 6px; font-weight: 600; } .ask textarea { padding: 10px 12px; border-radius: 10px; font: inherit; font-weight: 400; resize: vertical; }
@@ -862,7 +866,7 @@ dialog.beside { width: min(1100px, 95vw); }
 
 /* Scelte di accessibilità del sistema */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
 }
 @media (prefers-contrast: more) {
   :root, :root[data-theme="light"] { --dim: var(--text); --line: color-mix(in srgb, var(--text) 60%, var(--bg)); --focus: var(--text); }
@@ -882,6 +886,7 @@ dialog.identity { width: min(560px, 94vw); }
 #home .same-key { margin-top: 18px; }
 .same-key { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .same-key > svg { flex: none; width: 18px; height: 18px; color: var(--dim); } .same-key small { display: block; } .same-key .grow { min-width: 0; overflow-wrap: anywhere; }
+#home .same-key { flex-wrap: wrap; } #home .same-key .grow { flex-basis: 260px; }
 
 /* Guida alle finestre grafiche dei server */
 .graphics { width: min(560px, 94vw); }

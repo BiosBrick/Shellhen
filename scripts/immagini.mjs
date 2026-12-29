@@ -161,8 +161,47 @@ async function check(lang) {
   console.log(`${lang}: ${pages.length} pagine, tre errori aperti dal messaggio`);
 }
 
+/** At the smallest window size every command stays inside the window. */
+async function small(lang) {
+  const views = {
+    home: async () => {},
+    settings: (p) => p.click("#tools button.icon:last-child"),
+    files: (p) => p.click("#home .conn", lang === "en" ? NAMES["Sito del negozio"] : "Sito del negozio"),
+    guides: (p) => p.click("#home button", p.t("Guide")),
+    help: (p) => p.click("#home button", p.t("Aiuto")),
+    tunnels: async (p) => { await p.click("#side-tabs button", p.t("Tunnel")); await p.click("button", p.t("Tutti i tunnel")); },
+    keys: (p) => p.click(`#tools button[aria-label^="${p.t("Chiavi SSH")}"]`),
+    wizard: (p) => p.click("#home button.primary"),
+  };
+  await Promise.all(Object.entries(views).map(async ([name, go]) => {
+    const p = await start(lang);
+    await p.call("Emulation.setDeviceMetricsOverride", { width: 760, height: 480, deviceScaleFactor: 1, mobile: false });
+    await go(p);
+    await wait(400);
+    const out = await p.run(() => {
+      const top = [...document.querySelectorAll("dialog:modal")].pop() ?? document.body;
+      const text = (e) => `${e.tagName} ${e.className} ${(e.getAttribute("aria-label") ?? e.textContent).trim().slice(0, 40)}`;
+      // The tab strip scrolls on purpose when many tabs are open.
+      const left = [...top.querySelectorAll("button, input, select, a, h1, h2")].filter((e) => e.checkVisibility() && !e.closest("#tabs")).filter((e) => {
+        const r = e.getBoundingClientRect();
+        if (r.width < 2) return false;
+        // Cut by the window, or by a box that hides what does not fit.
+        for (let b = e.parentElement; b; b = b.parentElement) {
+          const q = b.getBoundingClientRect();
+          if (getComputedStyle(b).overflowX !== "visible" && (r.right > q.right + 1 || r.left < q.left - 1)) return true;
+        }
+        return r.right > innerWidth + 1 || r.left < -1;
+      });
+      return left.map(text);
+    });
+    assert.deepEqual(out, [], `${lang}/${name}: outside a 760×480 window`);
+    await p.close();
+  }));
+  console.log(`${lang}: ${Object.keys(views).length} schermate intere nella finestra più piccola`);
+}
+
 // A new page for the checks: it must find the images just made.
-for (const job of [images, check]) {
+for (const job of [images, check, small]) {
   s = await stage("", data);
   try {
     for (const lang of ["it", "en"]) await job(lang);

@@ -85,6 +85,8 @@ export function icon(name: keyof typeof PATHS): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   const p = document.createElementNS(ns, "path");
   p.setAttribute("d", PATHS[name]);
+  // Tre punti soli: col tratto delle altre icone quasi non si vedono.
+  if (name === "more") p.setAttribute("stroke-width", "2.2");
   svg.append(p);
   return svg;
 }
