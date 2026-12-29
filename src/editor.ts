@@ -265,6 +265,8 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
     const varLines = () => envVars.value.split("\n").map((l) => l.trim()).filter(Boolean);
 
     const tlsOf = (): Session["tls"] => (!PLACES.includes(kind.value) || (safe.value === "implicit" && kind.value !== "ftp") ? "" : safe.value as Session["tls"]);
+    /** La porta abituale del tipo di adesso: cambiando tipo non deve restare nel campo. */
+    let usual = usualPort(start, tlsOf());
     const make = (): Session => {
       const type = kind.value;
       const serial = type === "serial";
@@ -395,7 +397,10 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
       base.placeholder = type === "s3" ? tr("foto/2027") : type === "webdav" ? "/remote.php/dav/files/mario" : tr("Facoltativa");
       baseNote.textContent = type === "s3" ? tr("Anche con una cartella. Vuoto li mostra tutti, se la chiave lo permette.") : type === "webdav" ? tr("La parte dell'indirizzo dopo il nome del server. Puoi incollare l'indirizzo intero qui sopra.") : tr("Vuota apre quella che decide il server.");
       user.placeholder = ssh ? "root" : type === "s3" ? "" : tr("Facoltativo");
-      port.placeholder = String(usualPort(type, tlsOf()));
+      const before = usual;
+      usual = usualPort(type, tlsOf());
+      if (usual !== before && port.value === String(before)) port.value = "";
+      port.placeholder = String(usual);
       about.textContent = NOTES[type];
       show(fIdentity, ssh);
       identityNote.textContent = shared ? tr`Entra come ${shared.user}. ${wayOf(shared)}.` : tr("Per usare lo stesso accesso con più connessioni e cambiarlo in un posto solo.");
@@ -477,17 +482,22 @@ export function editSession(s: Session = emptySession(), ok = tr("Salva"), conne
         kind.value = p.protocol as Protocol;
         host.value = p.host!;
         safe.value = p.tls!;
-        port.value = p.port === usualPort(kind.value, p.tls) ? "" : String(p.port);
+        usual = usualPort(kind.value, p.tls);
+        port.value = p.port === usual ? "" : String(p.port);
         if (p.base) base.value = p.base;
         if (p.user) user.value = p.user;
         return paint();
       }
-      const t = parseTarget(host.value);
+      const text = host.value.trim();
+      const t = parseTarget(text);
       if (!t) return;
-      kind.value = protocol(t);
+      // Tipo e porta cambiano solo se sono scritti nell'indirizzo.
+      const moved = /^(ssh\s|(ssh|telnet|vnc|rdp):\/\/)/.test(text) && kind.value !== protocol(t);
+      if (moved) kind.value = protocol(t);
+      usual = usualPort(kind.value, tlsOf());
       host.value = t.host;
       if (t.user) user.value = t.user;
-      port.value = t.port === usualPort(protocol(t)) ? "" : String(t.port);
+      if (moved || /(^|\s)-p\s*\d|:\d+\/?$/.test(text)) port.value = t.port === usual ? "" : String(t.port);
       paint();
     };
     host.onchange = spread;

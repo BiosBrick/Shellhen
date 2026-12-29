@@ -971,6 +971,156 @@ async fn password_e_due_fattori() {
     }
 }
 
+/// Offre sempre tutti e due i modi. Con `code` la password da sola non basta mai: vuole le sue domande.
+struct Both {
+    code: bool,
+    asked: usize,
+}
+
+const BOTH: [russh::MethodKind; 2] = [russh::MethodKind::Password, russh::MethodKind::KeyboardInteractive];
+
+fn no() -> russh::server::Auth {
+    russh::server::Auth::Reject { proceed_with_methods: Some(russh::MethodSet::from(&BOTH[..])), partial_success: false }
+}
+
+impl russh::server::Handler for Both {
+    type Error = russh::Error;
+
+    async fn auth_password(&mut self, _: &str, p: &str) -> Result<russh::server::Auth, Self::Error> {
+        Ok(if p == "giusta" && !self.code { russh::server::Auth::Accept } else { no() })
+    }
+
+    async fn auth_keyboard_interactive<'a>(&'a mut self, _: &str, _: &str, response: Option<russh::server::Response<'a>>) -> Result<russh::server::Auth, Self::Error> {
+        use russh::server::Auth;
+        let ask = |t: &'static str| Auth::Partial { name: "".into(), instructions: "".into(), prompts: vec![(t.into(), false)].into() };
+        let said = response.and_then(|mut r| r.next().map(|b| b.to_vec()));
+        self.asked = if said.is_none() { 0 } else { self.asked + 1 };
+        Ok(match (self.asked, said.as_deref()) {
+            (0, _) => ask("Password: "),
+            (1, Some(b"giusta")) if self.code => ask("One-time password: "),
+            (1, Some(b"giusta")) | (2, Some(b"123456")) => Auth::Accept,
+            _ => no(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn password_e_domande_insieme() {
+    let dir = tempfile::tempdir().unwrap();
+    keygen(&dir.path().join("host"), "");
+    let mut config = russh::server::Config::default();
+    config.keys = vec![russh::keys::load_secret_key(dir.path().join("host"), None).unwrap()];
+    config.auth_rejection_time = Duration::from_millis(10);
+    config.methods = russh::MethodSet::from(&BOTH[..]);
+    let config = Arc::new(config);
+    let known = dir.path().join("known");
+    // (vuole il codice, password salvata, risposte dopo quella sulla chiave)
+    for (i, (code, secret, answers)) in [
+        (true, None, vec!["giusta", "123456"]),
+        (true, Some("giusta"), vec!["123456"]),
+        (true, None, vec!["errata", "giusta", "123456"]),
+        (true, None, vec!["giusta", "000000", "giusta", "123456"]),
+        (false, None, vec!["errata", "giusta"]),
+        (false, Some("vecchia"), vec!["giusta"]),
+    ].into_iter().enumerate() {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let config = config.clone();
+        tokio::spawn(async move {
+            let (s, _) = l.accept().await.unwrap();
+            let _ = russh::server::run_stream(config, s, Both { code, asked: 0 }).await.unwrap().await;
+        });
+        let session = Session { id: "p".into(), host: "127.0.0.1".into(), port, user: "u".into(), auth: "password".into(), ..Default::default() };
+        let (e, log) = env(&known, [Some("")].into_iter().chain(answers.iter().map(|a| Some(*a))).collect());
+        let c = connect(vec![Hop { session, secret: secret.map(String::from) }], e).await.unwrap_or_else(|e| panic!("{i}: {e}"));
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), answers.len() + 1, "{i}");
+        // Si offre di ricordare la password, mai il codice.
+        let kept = c.remember.lock().unwrap().clone();
+        assert_eq!(kept, if secret == Some("giusta") { vec![] } else { vec![("p".to_string(), "giusta".to_string())] }, "{i}");
+        for (a, said) in log[1..].iter().zip(&answers) {
+            assert_eq!(a.can_remember, !said.starts_with(['0', '1']), "{i}: {a:?}");
+        }
+        // Dopo un errore si dice; se poteva essere sbagliato il codice, no.
+        let again = |n: usize| log[n].message == "Password non accettata, riprova.";
+        match i {
+            2 | 4 => assert!(!again(1) && again(2)),
+            3 => assert!(!again(3)),
+            5 => assert!(again(1)),
+            _ => {}
+        }
+    }
+}
+
+/// Lascia aperto il canale qualunque cosa risponda: rifiuta la shell, e ai comandi non dà mai una fine.
+struct Open(tokio::sync::mpsc::UnboundedSender<&'static str>);
+
+impl russh::server::Handler for Open {
+    type Error = russh::Error;
+
+    async fn auth_none(&mut self, _: &str) -> Result<russh::server::Auth, Self::Error> {
+        Ok(russh::server::Auth::Accept)
+    }
+    async fn channel_open_session(&mut self, _: russh::Channel<russh::server::Msg>, reply: russh::server::ChannelOpenHandle, _: &mut russh::server::Session) -> Result<(), Self::Error> {
+        reply.accept().await;
+        Ok(())
+    }
+    async fn shell_request(&mut self, id: russh::ChannelId, session: &mut russh::server::Session) -> Result<(), Self::Error> {
+        session.channel_failure(id)
+    }
+    async fn exec_request(&mut self, id: russh::ChannelId, _: &[u8], session: &mut russh::server::Session) -> Result<(), Self::Error> {
+        let _ = self.0.send("comando");
+        session.channel_success(id)
+    }
+    async fn channel_close(&mut self, _: russh::ChannelId, _: &mut russh::server::Session) -> Result<(), Self::Error> {
+        let _ = self.0.send("chiuso");
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn canali_che_il_server_non_chiude() {
+    let dir = tempfile::tempdir().unwrap();
+    keygen(&dir.path().join("host"), "");
+    let mut config = russh::server::Config::default();
+    config.keys = vec![russh::keys::load_secret_key(dir.path().join("host"), None).unwrap()];
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let session = Session { host: "127.0.0.1".into(), port: l.local_addr().unwrap().port(), user: "u".into(), auth: "password".into(), ..Default::default() };
+    let (tx, mut said) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let (s, _) = l.accept().await.unwrap();
+        let _ = russh::server::run_stream(Arc::new(config), s, Open(tx)).await.unwrap().await;
+    });
+    let (e, _) = env(&dir.path().join("known"), vec![Some("")]);
+    let c = connect(vec![hop(session)], e).await.unwrap();
+    let limit = Duration::from_secs(5);
+
+    // La shell rifiutata si dice, e il canale si chiude da qui.
+    let (buf, out) = sink();
+    let _t = c.shell(80, 24, out).await.unwrap();
+    tokio::time::timeout(limit, wait_for(&buf, "<<Il server ha rifiutato la shell>>")).await.expect("terminale muto");
+    assert_eq!(tokio::time::timeout(limit, said.recv()).await.unwrap(), Some("chiuso"));
+
+    // Un comando senza fine si ferma da solo; dopo tre volte non si riprova più.
+    for _ in 0..3 {
+        let r = tokio::time::timeout(limit, c.poll("menu", Duration::from_millis(300))).await.expect("fermo");
+        assert!(r.unwrap_err().contains("Tempo scaduto"));
+        for word in ["comando", "chiuso"] {
+            assert_eq!(tokio::time::timeout(limit, said.recv()).await.unwrap(), Some(word));
+        }
+    }
+    assert_eq!(c.poll("menu", limit).await.unwrap(), None);
+    assert!(said.try_recv().is_err() && !c.handle.is_closed());
+
+    // Un server che non esegue comandi lo dice subito, e la connessione serve ancora.
+    let disk = finto::shared(finto::Disk::new());
+    disk.lock().unwrap().shell = false;
+    let c = finto::connected(&disk).await;
+    assert_eq!(tokio::time::timeout(limit, c.poll("uptime", limit * 9)).await.expect("fermo").unwrap(), None);
+    disk.lock().unwrap().shell = true;
+    assert!(c.has_shell().await);
+}
+
 /// Un posto per i segreti finto: annota che cosa gli si chiede, e quando nessuno può sbloccarlo.
 type Asked = Arc<Mutex<Vec<(String, Need, bool)>>>;
 fn safe(secret: &'static str, code: &'static str) -> (Option<shellhen_lib::ssh::SecretFn>, Asked) {

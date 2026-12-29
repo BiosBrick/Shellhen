@@ -282,6 +282,7 @@ async function setup() {
   const place: Place = r.kind === "server" ? { kind: "server", path: r.path, session: r.session } : { kind: "folder", path: r.folder, session: "" };
   const done = await owned(async (owner) => {
     const found = await invoke<boolean>("devices_find", { owner, place });
+    let passwords = "";
     for (let error = ""; ;) {
       const p = await dialog({
         title: found ? tr("Il file c'è già") : tr("Scegli una passphrase"), ok: tr("Continua"),
@@ -289,10 +290,11 @@ async function setup() {
         fields: [
           { name: "word", label: tr("Passphrase"), type: "password", required: true, hint: found ? "" : tr("Almeno 12 caratteri. Quattro o cinque parole a caso vanno bene.") },
           ...(found ? [] : [{ name: "again", label: tr("Ripeti la passphrase"), type: "password" as const, required: true }]),
-          { name: "passwords", label: tr("Anche le password"), type: "checkbox", hint: PASSWORDS },
+          { name: "passwords", label: tr("Anche le password"), type: "checkbox", value: passwords, hint: PASSWORDS },
         ],
       });
       if (!p) return false;
+      passwords = p.passwords;
       if (!found && p.word !== p.again) { error = tr("Le due passphrase non sono uguali."); continue; }
       try {
         await invoke("devices_start", { owner, place, passphrase: p.word, passwords: !!p.passwords });

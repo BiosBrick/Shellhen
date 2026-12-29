@@ -4,6 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { save } from "@tauri-apps/plugin-dialog";
+import { redraw } from "./access";
 import { ai, ask, unfit, useModel } from "./ai";
 import { bytes } from "./api";
 import { inert } from "./causes";
@@ -126,12 +127,12 @@ async function start(r: Recording, wish: string) {
   }
 }
 
+const fit = (t: HTMLTextAreaElement) => { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; };
 /** Area di testo alta quanto ciò che contiene. */
 function area(value: string, name: string, change: (v: string) => void, placeholder = "") {
   const t = h("textarea", { rows: 1, value, placeholder, "aria-label": name });
-  const fit = () => { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; };
-  t.oninput = () => { fit(); change(t.value); };
-  requestAnimationFrame(fit);
+  t.oninput = () => { fit(t); change(t.value); };
+  requestAnimationFrame(() => fit(t));
   return t;
 }
 
@@ -141,6 +142,14 @@ function page(tab: Tab): View {
   let id = "";
   let timer = 0;
   let pending: { id: string; guide: Guide } | null = null;
+  /** Che cosa si è chiesto al modello, per registrazione. */
+  const wishes = new Map<string, string>();
+  /** Ciò che si vede: finché non cambia, i campi restano gli stessi. */
+  let seen: unknown[] = [];
+  let names = "";
+  /** La guida salvata da cui è partito l'editor, e quella che si sta scrivendo. */
+  let from: Guide | undefined;
+  let draft: Guide | undefined;
   const flush = async () => {
     clearTimeout(timer);
     const p = pending;
@@ -175,7 +184,7 @@ function page(tab: Tab): View {
   }
 
   function asking(r: Recording) {
-    const wish = h("textarea", { rows: 2, value: r.name, "aria-label": tr("Che guida ti serve?"), placeholder: tr("Una guida per un collega che lo fa per la prima volta") });
+    const wish = h("textarea", { rows: 2, value: wishes.get(r.id) ?? r.name, oninput: () => wishes.set(r.id, wish.value), "aria-label": tr("Che guida ti serve?"), placeholder: tr("Una guida per un collega che lo fa per la prima volta") });
     const ready = ai.phase === "ready";
     const go = ready
       ? h("button", { type: "button", className: "primary with-icon", onclick: () => void start(r, wish.value.trim() || r.name) }, icon("spark"), tr("Scrivi la guida"))
@@ -189,7 +198,8 @@ function page(tab: Tab): View {
   }
 
   function editor(r: Recording) {
-    const g = structuredClone(r.guide!);
+    // Ciò che non è ancora salvato vale più della guida salvata.
+    const g = (draft = pending?.id === r.id ? pending.guide : structuredClone(r.guide!));
     const changed = () => later(r, g);
     const body = h("div", { className: "steps-list" });
     const paint = () => body.replaceChildren(...g.steps.map((s, i) => {
@@ -229,16 +239,27 @@ function page(tab: Tab): View {
   function show() {
     const r = recordings.find((x) => x.id === id) ?? recordings[0];
     id = r?.id ?? "";
-    list.replaceChildren(...recordings.map((x) => h("button", { type: "button", "aria-current": String(x.id === id), onclick: () => { void flush().catch(fail); id = x.id; show(); } },
-      icon(x.guide ? "book" : "record"), h("span", {}, h("strong", { className: "name" }, x.guide?.title || x.name), h("small", { className: "name" }, `${x.where}, ${new Date(x.at).toLocaleDateString(locale)}`)))));
-    if (!r) return empty();
-    const top = main.scrollTop;
+    const entries = JSON.stringify([id, ...recordings.map((x) => [x.id, !!x.guide, x.guide?.title || x.name, x.where, x.at])]);
+    if (entries !== names) redraw(list, () => list.replaceChildren(...recordings.map((x) => h("button", { type: "button", "data-key": x.id, "aria-current": String(x.id === id), onclick: () => { void flush().catch(fail); id = x.id; show(); } },
+      icon(x.guide ? "book" : "record"), h("span", {}, h("strong", { className: "name" }, x.guide?.title || x.name), h("small", { className: "name" }, `${x.where}, ${new Date(x.at).toLocaleDateString(locale)}`))))));
+    names = entries;
+    if (!r) { seen = []; return empty(); }
     const mine = work?.id === r.id;
-    main.replaceChildren(
-      h("div", { className: "guide" },
+    const now = [r.id, r.name, r.where, r.acts, ...(mine ? ["work", work!.done, work!.all] : r.guide ? ["guide"] : ["ask", ai.phase, ai.phase === "absent" ? ai.total : ai.phase === "unsupported" && unfit()])];
+    const same = mine || !r.guide || r.guide === from || r.guide === draft;
+    if (same && now.length === seen.length && now.every((x, i) => x === seen[i])) return;
+    seen = now;
+    from = r.guide;
+    const top = main.scrollTop;
+    const at = document.activeElement as HTMLInputElement | null;
+    const caret = at && main.contains(at) ? [at.selectionStart, at.selectionEnd] : [];
+    redraw(main, () => main.replaceChildren(
+      h("div", { className: "guide", "data-key": `${r.id} ${now[4]}` },
         h("div", { className: "guide-head" }, h("small", {}, tr`${kept(r).length} comandi registrati su ${r.where}`), quiet("history", tr("Rivedi i comandi"), async () => { await flush(); review(recordings.find((x) => x.id === r.id)!, true); })),
-        ...(mine ? [h("h2", {}, r.name), writing()] : r.guide ? editor(r) : [h("h2", {}, r.name), asking(r)])));
+        ...(mine ? [h("h2", {}, r.name), writing()] : r.guide ? editor(r) : [h("h2", {}, r.name), asking(r)]))));
     main.scrollTop = top;
+    const field = document.activeElement as HTMLInputElement | null;
+    if (typeof caret[0] === "number" && field !== at && field?.matches("input, textarea")) field.setSelectionRange(caret[0], caret[1]);
   }
 
   const onGuides = () => {
@@ -251,7 +272,11 @@ function page(tab: Tab): View {
     el: h("div", { className: "view guides" }, h("aside", {}, h("h2", {}, tr("Guide")), h("small", {}, tr("Le registrazioni e ciò che ne è nato")), list), main),
     live: false,
     start: onGuides,
-    focus: onGuides,
+    focus: () => {
+      onGuides();
+      // Disegnate mentre la scheda era nascosta, le aree non avevano un'altezza.
+      requestAnimationFrame(() => main.querySelectorAll<HTMLTextAreaElement>('textarea[rows="1"]').forEach(fit));
+    },
     dispose: () => {
       for (const n of ["guides", "recordings", "ai"]) removeEventListener(n, onGuides);
       void flush().catch(fail);

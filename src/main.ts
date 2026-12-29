@@ -45,7 +45,7 @@ import { takeRequests } from "./links";
 import { lookForUpdates } from "./updates";
 import {
   activate, activateHooks, active, applySettings, askClose, broadcast, closeHooks, moveTab, openSession, openTab, setBroadcast,
-  guests, otherConns, setOnChange, tabOf, tabs, targets, type Tab,
+  guests, otherConns, setAtHome, setOnChange, tabOf, tabs, targets, type Tab,
 } from "./terminal";
 import { dialog, drag, fail, h, icon, iconButton, menu, stay, toast, type MenuItem } from "./ui";
 import { askHelp } from "./trouble";
@@ -80,6 +80,7 @@ splitter($("side-grip"), tr("Larghezza della barra laterale"), true, () => (side
 
 let homeOpen = true;
 activateHooks.push(() => { homeOpen = false; });
+setAtHome(() => homeOpen);
 const goHome = (on = true) => {
   homeOpen = on || !tabs.length;
   render();
@@ -88,7 +89,7 @@ const goHome = (on = true) => {
 
 menuExtras.push((s) =>
   isSsh(s)
-    ? [[tr("Gestisci i file"), () => openFiles(s)], [tr("Cruscotto del server"), () => openServer(s)], [tr("Controllo del server"), () => openCheckup([s.id])],
+    ? [[tr("Gestisci i file"), () => openFiles(s)], [tr("Cruscotto del server"), () => openServer(s)], ...(s.id ? [[tr("Controllo del server"), () => openCheckup([s.id])] as MenuItem] : []),
       ...(s.keep || keptOf(s) ? [[tr("Lavori aperti sul server"), () => openLeftovers(s)] as MenuItem] : []), [tr("Copia comando ssh"), () => copySsh(s)],
       [tr("Connetti mostrando ogni passo"), () => openTab(s, "", undefined, "", true)]]
     : []);
@@ -519,8 +520,11 @@ setOnChange(() => {
   });
 });
 
+/** La connessione a cui appartiene ciò che si sa: dopo una riconnessione si chiede di nuovo. */
+const statsOf = new WeakMap<Tab, string>();
 async function pollStats() {
   const t = active;
+  if (t && statsOf.get(t) !== t.connId) stats.delete(t), statsOf.set(t, t.connId);
   if (t && isSsh(t.session) && t.connected && t.state === "on" && !document.hidden && stats.get(t) !== null) {
     try {
       // null = non è Linux: non si chiede più.

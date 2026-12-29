@@ -410,6 +410,52 @@ fn password_solo_se_scelto() {
     assert!(b.vault.of("web").is_none() && !text(&file).contains("Segreta"));
 }
 
+/// Il giro automatico intero, tranne il file: `None` se si ferma prima di guardare. `during`: succede mentre lavora.
+fn round(pc: &mut Pc, file: &mut Shared, during: impl FnOnce(&Pc)) -> Option<Plan> {
+    let touch = touched(pc.dir.path());
+    if skip(pc.dir.path(), &pc.st, &print(file)).unwrap() {
+        return None;
+    }
+    let (plan, out) = pc.step(file, How { mode: "auto".into(), ..Default::default() }).unwrap();
+    during(pc);
+    if let Some(v) = out {
+        *file = Some(lock(&serde_json::to_vec(&v).unwrap(), WORD).unwrap());
+        pc.st.mark = print(file);
+    }
+    seen(pc.dir.path(), &mut pc.st, touch).unwrap();
+    Some(plan)
+}
+
+#[test]
+fn una_password_cambiata_da_sola_arriva_agli_altri() {
+    let change = |pc: &Pc, v: &str| {
+        pc.vault.set("web", v).unwrap();
+        touch_in(pc.dir.path()).unwrap();
+    };
+    let (mut a, mut b, mut file) = pair(true, &["web"]);
+    assert!(round(&mut a, &mut file, |_| {}).is_none_or(|p| p.state == "same") && round(&mut a, &mut file, |_| {}).is_none());
+    change(&a, "Nuova1");
+    // Una cambiata durante il giro parte con quello dopo.
+    assert!(round(&mut a, &mut file, |pc| change(pc, "Nuova2")).is_some());
+    let text = |f: &Shared| String::from_utf8(unlock(f.as_ref().unwrap(), WORD).unwrap()).unwrap();
+    assert!(text(&file).contains("Nuova1"));
+    assert!(round(&mut a, &mut file, |_| {}).is_some() && text(&file).contains("Nuova2"));
+    assert_eq!(round(&mut b, &mut file, |_| {}).unwrap().secrets, 1);
+    assert_eq!(b.vault.of("web").as_deref(), Some("Nuova2"));
+    // Fermi, le password non si rileggono più, nemmeno riaprendo l'app.
+    a.st = State::load(a.dir.path()).unwrap().unwrap();
+    assert!(round(&mut a, &mut file, |_| {}).is_none() && round(&mut b, &mut file, |_| {}).is_none());
+
+    // Chi non le condivide non ha nulla da guardare, e chi non ha un file comune non lascia segni.
+    let (mut a, _, mut file) = pair(false, &["web"]);
+    assert!(round(&mut a, &mut file, |_| {}).is_none_or(|p| p.state == "same"));
+    change(&a, "Nuova1");
+    assert!(round(&mut a, &mut file, |_| {}).is_none());
+    let alone = tempfile::tempdir().unwrap();
+    touch_in(alone.path()).unwrap();
+    assert!(touched(alone.path()).is_empty());
+}
+
 /// Accendendo le password dopo, di quelle di qui non si sa quando sono state scritte: due diverse si chiedono.
 #[test]
 fn password_accese_dopo() {

@@ -639,6 +639,8 @@ pub struct State {
     pub last: u64,
     /// Impronta del file comune com'era allora.
     mark: String,
+    /// L'ultimo segno di [`touch`] già guardato.
+    touched: String,
     doc: Value,
 }
 
@@ -881,6 +883,36 @@ fn idle(dir: &Path, st: &State) -> Res<bool> {
     Ok(!doc.note(&local.view(&skip), &skip, &st.me))
 }
 
+/// Il giro automatico può fermarsi qui? Le password non si rileggono ogni volta, perché il portachiavi
+/// può chiedere conferma: basta il segno lasciato da chi le cambia.
+fn skip(dir: &Path, st: &State, mark: &str) -> Res<bool> {
+    Ok(mark == st.mark && (!st.passwords || touched(dir) == st.touched) && idle(dir, st)?)
+}
+
+/// Il giro è finito: le password cambiate fino al segno `touch` sono state guardate.
+fn seen(dir: &Path, st: &mut State, touch: String) -> Res<()> {
+    if st.touched == touch {
+        return Ok(());
+    }
+    st.touched = touch;
+    st.save(dir)
+}
+
+const TOUCHED: &str = "devices-secrets";
+
+fn touched(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join(TOUCHED)).unwrap_or_default()
+}
+
+/// Una password è cambiata su questo computer: un segno a caso, che non dice quale.
+fn touch_in(dir: &Path) -> Res<()> {
+    if dir.join("devices.json").exists() { disk::write(&dir.join(TOUCHED), name().as_bytes()) } else { Ok(()) }
+}
+
+pub(crate) fn touch() {
+    let _ = store::dir().and_then(|d| touch_in(&d));
+}
+
 // ---- cifratura ----
 
 pub fn lock(text: &[u8], passphrase: &str) -> Res<Vec<u8>> {
@@ -1026,10 +1058,12 @@ pub(crate) async fn devices_stop(handle: AppHandle) -> Res<()> {
     // La passphrase deve sparire: da bloccata non si potrebbe togliere.
     unlock::open(&handle).await?;
     let _turn = TURN.lock().await;
-    match std::fs::remove_file(store::dir()?.join("devices.json")) {
+    let dir = store::dir()?;
+    match std::fs::remove_file(dir.join("devices.json")) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(err(e)),
         _ => {}
     }
+    let _ = std::fs::remove_file(dir.join(TOUCHED));
     let safe = secrets::all()?;
     safe.delete(PASSPHRASE).and(safe.delete(HASH))
 }
@@ -1064,7 +1098,9 @@ pub(crate) async fn devices_sync(handle: AppHandle, app: Shelf<'_, App>, owner: 
             return Err(format!("{FILE} non è più nella cartella. Per rimetterlo sincronizza a mano"));
         }
         let mark = print(&data);
-        if auto && first.is_none() && mark == st.mark && tokio::task::block_in_place(|| idle(&dir, &st))? {
+        // Prima di leggere le password: una salvata durante il giro lascia un segno nuovo.
+        let touch = touched(&dir);
+        if auto && first.is_none() && tokio::task::block_in_place(|| skip(&dir, &st, &mark))? {
             return Ok(Plan { state: "same", ..Default::default() });
         }
         if secrets::all()?.locked()? {
@@ -1098,6 +1134,9 @@ pub(crate) async fn devices_sync(handle: AppHandle, app: Shelf<'_, App>, owner: 
             tokio::task::block_in_place(|| crate::sweep(&handle));
         }
         let Some(out) = out else {
+            if plan.state != "ask" {
+                seen(&dir, &mut st, touch)?;
+            }
             // Al secondo tentativo ciò che è già stato fatto va detto lo stesso.
             return Ok(match first {
                 Some(f) if plan.state == "same" => f,
@@ -1109,7 +1148,7 @@ pub(crate) async fn devices_sync(handle: AppHandle, app: Shelf<'_, App>, owner: 
         let sealed = tokio::task::spawn_blocking(move || lock(&text, &word)).await.map_err(err)??;
         let new = digest(&sealed);
         if link.write(sealed, mark).await? {
-            st.mark = new;
+            (st.mark, st.touched) = (new, touch);
             st.save(&dir)?;
             return Ok(first.unwrap_or_default());
         }

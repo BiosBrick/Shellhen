@@ -1,6 +1,7 @@
 //! Stato della linea: silenzi, rete che cambia, computer che si risveglia.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::pin::Pin;
@@ -12,6 +13,7 @@ use bytes::BytesMut;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
+use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
 
 use crate::ssh::Conn;
@@ -188,6 +190,46 @@ impl Default for Net {
     }
 }
 
+/// Quanto si aspetta un indirizzo prima di provare anche il successivo.
+const NEXT: Duration = Duration::from_millis(300);
+
+/// Apre il collegamento TCP. Se un nome ha più indirizzi, uno che non risponde non ferma gli altri.
+pub async fn open(host: &str, port: u16) -> io::Result<TcpStream> {
+    let all = mixed(tokio::net::lookup_host((host, port)).await?.collect());
+    first(all.into_iter().map(TcpStream::connect).collect()).await
+}
+
+/// Un indirizzo IPv6 e uno IPv4 a turno, cominciando da quello che il sistema preferisce.
+fn mixed(all: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    let v6 = all.first().is_some_and(SocketAddr::is_ipv6);
+    let (a, b): (Vec<_>, Vec<_>) = all.into_iter().partition(|x| x.is_ipv6() == v6);
+    let (mut a, mut b, mut out) = (a.into_iter(), b.into_iter(), vec![]);
+    while a.len() + b.len() > 0 {
+        out.extend(a.next().into_iter().chain(b.next()));
+    }
+    out
+}
+
+/// Il primo che riesce. Il successivo parte dopo [`NEXT`], o appena uno fallisce.
+async fn first<T: Send + 'static>(tries: Vec<impl Future<Output = io::Result<T>> + Send + 'static>) -> io::Result<T> {
+    let (mut tries, mut going) = (tries.into_iter(), JoinSet::new());
+    let mut last = io::Error::from(io::ErrorKind::AddrNotAvailable);
+    loop {
+        if let Some(t) = tries.next() {
+            going.spawn(t);
+        }
+        tokio::select! {
+            r = going.join_next() => match r {
+                Some(Ok(Ok(t))) => return Ok(t),
+                Some(Ok(Err(e))) => last = e,
+                Some(Err(e)) => last = e.into(),
+                None => return Err(last),
+            },
+            _ = sleep(NEXT), if tries.len() > 0 => {}
+        }
+    }
+}
+
 type Routes = BTreeMap<IpAddr, Option<IpAddr>>;
 
 /// Indirizzo con cui questo computer raggiungerebbe `to`. Non invia nulla:
@@ -219,7 +261,7 @@ impl Net {
         let mut news = self.watch();
         let tcp = loop {
             tokio::select! {
-                r = TcpStream::connect((host, port)) => break r?,
+                r = open(host, port) => break r?,
                 _ = news.changed() => {}
             }
         };
@@ -344,6 +386,37 @@ mod tests {
             assert!(server.await.unwrap() == data(2));
         };
         timeout(Duration::from_secs(20), both).await.expect("fermi ad aspettarsi");
+    }
+
+    #[tokio::test]
+    async fn un_indirizzo_muto_non_ferma_gli_altri() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (good, port) = (l.local_addr().unwrap(), l.local_addr().unwrap().port());
+        let to = |a: Option<SocketAddr>| async move {
+            match a {
+                Some(a) => TcpStream::connect(a).await,
+                None => std::future::pending().await,
+            }
+        };
+        let tcp = timeout(Duration::from_secs(2), first(vec![to(None), to(Some(good))])).await.expect("fermo al primo").unwrap();
+        assert_eq!(tcp.peer_addr().unwrap(), good);
+        assert_eq!(open("127.0.0.1", port).await.unwrap().peer_addr().unwrap(), good);
+        // Uno che fallisce fa partire subito il successivo; se falliscono tutti vale l'ultimo errore.
+        let say = |r: Result<u8, &'static str>| async move { r.map_err(io::Error::other) };
+        let start = std::time::Instant::now();
+        assert_eq!(first((0..9).map(|n| say(if n < 8 { Err("no") } else { Ok(n) })).collect()).await.unwrap(), 8);
+        assert!(start.elapsed() < NEXT * 4, "{:?}", start.elapsed());
+        assert_eq!(first(vec![say(Err("primo")), say(Err("ultimo"))]).await.unwrap_err().to_string(), "ultimo");
+        let none: Vec<std::future::Ready<io::Result<()>>> = vec![];
+        assert!(first(none).await.is_err());
+    }
+
+    #[test]
+    fn indirizzi_a_turno() {
+        let list = |t: &[&str]| t.iter().map(|a| a.parse().unwrap()).collect::<Vec<SocketAddr>>();
+        assert_eq!(mixed(list(&["[::1]:1", "[::2]:1", "[::3]:1", "1.1.1.1:1"])), list(&["[::1]:1", "1.1.1.1:1", "[::2]:1", "[::3]:1"]));
+        assert_eq!(mixed(list(&["1.1.1.1:1", "2.2.2.2:1", "[::1]:1"])), list(&["1.1.1.1:1", "[::1]:1", "2.2.2.2:1"]));
+        assert!(mixed(vec![]).is_empty());
     }
 
     #[test]

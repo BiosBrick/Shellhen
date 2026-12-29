@@ -253,7 +253,8 @@ export function parseTarget(text: string): Session | null {
   }
   let t = text.trim().replace(/^ssh(:\/\/|\s+)/, "");
   let port = 22;
-  t = t.replace(/\s*-p\s*(\d+)\s*/, (_, p) => ((port = +p), " ")).trim();
+  // Solo come opzione a sé: "web-p2" è un nome.
+  t = t.replace(/(?:^|\s)-p\s*(\d+)(?=\s|$)/, (_, p) => ((port = +p), " ")).trim();
   const m = /^([^\s@]+)@(\[[0-9a-fA-F:]+\]|[^\s:@/]+)(?::(\d+))?\/?$/.exec(t);
   if (!m) return null;
   if (m[3]) port = +m[3];

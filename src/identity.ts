@@ -194,25 +194,28 @@ export async function editFolder(folder: string) {
   // Una voce che non c'è più resta visibile: altrimenti salvando sparirebbe in silenzio.
   const gone = (id: string | undefined, all: { id: string }[], text: string): [string, string][] => (id && id !== "none" && !all.some((x) => x.id === id) ? [[id, text]] : []);
   const hosts = catalog.sessions.filter(isSsh);
-  const r = await dialog({
+  const ask = (v: Record<string, string>, error = "") => dialog({
     title: tr`Valori di ${folder}`,
-    message: tr("Valgono per le connessioni di questa cartella e di quelle al suo interno, se non ne scelgono altri."),
+    message: (error && `${error}\n\n`) + tr("Valgono per le connessioni di questa cartella e di quelle al suo interno, se non ne scelgono altri."),
     ok: tr("Salva"),
     fields: [
-      { name: "identity", label: tr("Identità"), type: "select", value: now.identity ?? "", hint: catalog.identities.length ? undefined : tr("Per crearne una cerca Identità nella palette comandi."),
+      { name: "identity", label: tr("Identità"), type: "select", value: v.identity, hint: catalog.identities.length ? undefined : tr("Per crearne una cerca Identità nella palette comandi."),
         options: [["", unset], ...(inside ? [["none", tr("Nessuna")] as [string, string]] : []), ...catalog.identities.map((i) => [i.id, i.name] as [string, string]), ...gone(now.identity, catalog.identities, tr("Un'identità che non c'è più"))] },
-      { name: "jump", label: tr("Passa da (jump host)"), type: "select", value: now.jump ?? "",
+      { name: "jump", label: tr("Passa da (jump host)"), type: "select", value: v.jump,
         options: [["", unset], ...(inside ? [["none", tr("Connessione diretta")] as [string, string]] : []), ...hosts.map((s) => [s.id, label(s)] as [string, string]), ...gone(now.jump, hosts, tr("Un server che non c'è più"))] },
-      { name: "env", label: tr("Ambiente"), type: "select", value: now.env ?? "", options: [["", unset], ...(inside ? [["none", tr("Nessuno")] as [string, string]] : []), ...Object.entries(ENVS)] },
-      { name: "color", label: tr("Colore"), type: "select", value: now.color ?? "", hint: tr("Il rosso resta alle connessioni in produzione."),
+      { name: "env", label: tr("Ambiente"), type: "select", value: v.env, options: [["", unset], ...(inside ? [["none", tr("Nessuno")] as [string, string]] : []), ...Object.entries(ENVS)] },
+      { name: "color", label: tr("Colore"), type: "select", value: v.color, hint: tr("Il rosso resta alle connessioni in produzione."),
         options: [["", inside ? unset : tr("Automatico")], ["blue", tr("Blu")], ["green", tr("Verde")], ["violet", tr("Viola")], ["yellow", tr("Giallo")], ["pink", tr("Rosa")]] },
-      { name: "kind", label: "Proxy", type: "select", value: p.kind, hint: tr("Per le connessioni SSH che non passano da un jump host."), options: proxyKinds(unset) },
-      { name: "host", label: tr("Indirizzo del proxy"), value: p.host, required: true, when: network },
-      { name: "port", label: tr("Porta"), type: "number", value: String(p.port || ""), required: true, when: network },
-      { name: "user", label: tr("Nome utente"), value: p.user, hint: tr("Solo se il proxy lo chiede. La password la scrivi alla prima connessione."), when: network },
-      { name: "command", label: tr("Comando"), value: p.command, required: true, hint: COMMAND_HINT, when: (v) => v.kind === "command" },
+      { name: "kind", label: "Proxy", type: "select", value: v.kind, hint: tr("Per le connessioni SSH che non passano da un jump host."), options: proxyKinds(unset) },
+      { name: "host", label: tr("Indirizzo del proxy"), value: v.host, required: true, when: network },
+      { name: "port", label: tr("Porta"), type: "number", value: v.port, required: true, when: network },
+      { name: "user", label: tr("Nome utente"), value: v.user, hint: tr("Solo se il proxy lo chiede. La password la scrivi alla prima connessione."), when: network },
+      { name: "command", label: tr("Comando"), value: v.command, required: true, hint: COMMAND_HINT, when: (v) => v.kind === "command" },
     ],
   });
+  const good = (port: string) => Number.isInteger(+port) && +port > 0 && +port < 65536;
+  let r = await ask({ identity: now.identity ?? "", jump: now.jump ?? "", env: now.env ?? "", color: now.color ?? "", kind: p.kind, host: p.host, port: String(p.port || ""), user: p.user, command: p.command });
+  while (r && network(r) && !good(r.port)) r = await ask(r, tr("La porta va da 1 a 65535"));
   if (!r) return;
   const proxy = tidyProxy({ kind: r.kind as Proxy["kind"], host: r.host, port: +r.port, user: r.user, command: r.command });
   const chosen = Object.fromEntries(Object.entries({ identity: r.identity, jump: r.jump, env: r.env, color: r.color, proxy: proxy.kind && proxy }).filter(([, v]) => v)) as Partial<Defaults>;
