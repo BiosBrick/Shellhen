@@ -227,5 +227,7 @@ pub(crate) fn reference_set(handle: AppHandle, app: State<App>, id: String, refe
     ready(&handle)?;
     // Quella scritta a mano non deve valere al posto della nuova.
     app.typed.clear();
-    secrets::all()?.set_reference(&id, reference)
+    let clean = secrets::all()?.set_reference(&id, reference)?;
+    crate::devices::touch();
+    Ok(clean)
 }

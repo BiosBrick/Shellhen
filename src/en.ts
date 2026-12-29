@@ -478,6 +478,7 @@ export const UI: Record<string, string> = {
   // Desktop remoti
   "Solo visione": "View only", "Invia appunti": "Send clipboard", "Appunti inviati al server": "Clipboard sent to the server", "Copia dal server": "Copy from server", "Il server non ha ancora inviato appunti": "The server has not sent any clipboard content yet", "Ctrl+Alt+Canc": "Ctrl+Alt+Del",
   "Accesso rifiutato. {0}": "Access refused. {0}", "Il server chiede una verifica della chiave non supportata": "The server asks for a key check that is not supported", "Accesso annullato": "Sign-in canceled", "Apri Desktop remoto": "Open Remote Desktop", "Apertura in corso…": "Opening…",
+  "La linea con il jump host è caduta. Premi Apri Desktop remoto per ricollegarti.": "The line to the jump host dropped. Press Open Remote Desktop to connect again.",
   "Aperto nel client del sistema, attraverso il jump host. Tieni aperta questa scheda finché lo usi.": "Opened in the system client, through the jump host. Keep this tab open while you use it.", "Aperto nel client del sistema. Puoi chiudere questa scheda.": "Opened in the system client. You can close this tab.",
 
   // Chiavi, importazione ed esportazione
@@ -1432,7 +1433,7 @@ export const UI: Record<string, string> = {
   "Ripeti la passphrase": "Repeat the passphrase",
   "Le due passphrase non sono uguali.": "The two passphrases are not the same.",
   "Non è cambiato nulla": "Nothing changed",
-  "Arriva dal catalogo della squadra: ciò che è spento si cambia lì. Accesso, note, preferiti e tunnel sono tuoi.": "It comes from the team catalog: what is grayed out is changed there. Access, notes, favorites and tunnels are yours.",
+  "Arriva dal catalogo della squadra: ciò che è spento si cambia lì. Accesso, note, preferiti e tunnel sono tuoi.": "It comes from the team catalog: what is grayed out is changed there. Sign-in, notes, favorites and tunnels are yours.",
   "Catalogo della squadra": "Team catalog",
   "Un file cifrato in una cartella tua, su una chiavetta o su un tuo server. Nessun servizio in mezzo.": "An encrypted file in a folder of yours, on a USB stick or on a server of yours. No service in between.",
   "Apri…": "Open…",
@@ -1578,6 +1579,7 @@ export const ENGINE: Record<string, string> = {
   "Questo file non è un'esportazione completa di Shellhen": "This file is not a full Shellhen export",
   "Questo file viene da una versione più recente di Shellhen": "This file comes from a newer version of Shellhen",
   // File
+  "I valori della cartella {0} non si leggono: tasto destro sulla cartella, Valori della cartella, controllali e salva": "The values of folder {0} cannot be read: right-click the folder, Folder defaults, check them and save",
   "{0} è danneggiato: {1}": "{0} is damaged: {1}",
   "Cartella personale non trovata": "Home folder not found",
   "File troppo grande per l'editor (massimo 5 MB): scaricalo": "File too large for the editor (5 MB at most): download it",
@@ -1646,6 +1648,7 @@ export const ENGINE: Record<string, string> = {
   "Dispositivo scollegato: {0}": "Device disconnected: {0}",
   "Host o utente non validi": "Invalid host or user",
   "Per il Desktop remoto installa FreeRDP (pacchetto freerdp)": "For Remote Desktop, install FreeRDP (package freerdp)",
+  "Il programma per il Desktop remoto si è chiuso subito. Apri il desktop nella scheda, oppure installa la versione di FreeRDP con le finestre (sdl-freerdp)": "The Remote Desktop program closed immediately. Open the desktop in the tab, or install the version of FreeRDP with its own windows (sdl-freerdp)",
   "Nessuna app per il Desktop remoto: installa Windows App di Microsoft": "No Remote Desktop app found: install Microsoft's Windows App",
   "Impossibile leggere known_hosts: {0}": "Cannot read known_hosts: {0}",
   "Impossibile scrivere known_hosts: {0}": "Cannot write known_hosts: {0}",
@@ -1678,6 +1681,7 @@ export const ENGINE: Record<string, string> = {
   "Connessione interrotta durante l'accesso": "Connection lost while signing in",
   "Tempo scaduto: il server non risponde": "Timed out: the server is not responding",
   "Password non accettata, riprova.": "Password not accepted, try again.",
+  "{0}\nPassword non accettata, riprova.": "{0}\nPassword not accepted, try again.",
   "Accesso annullato": "Sign-in canceled",
   "Chiave {0} non leggibile: {1}": "Key {0} cannot be read: {1}",
   "Chiave protetta": "Protected key",
@@ -1803,7 +1807,7 @@ export const ENGINE: Record<string, string> = {
   "Il dispositivo di sicurezza non ha firmato: controlla che sia collegato, riprova e toccalo quando lampeggia": "The security key did not sign: check that it is plugged in, try again and touch it when it blinks",
   "Nessuna chiave dall'agent SSH: apri o sblocca il programma che le conserva": "No keys from the SSH agent: open or unlock the program that keeps them",
   "La chiave scelta non è nell'agent SSH: apri o sblocca il programma che la conserva, oppure scegline un'altra": "The chosen key is not in the SSH agent: open or unlock the program that keeps it, or choose another one",
-  "Il server ha chiuso la connessione: troppe chiavi nell'agent. Modifica la connessione e in Accesso scegli Agent, poi la chiave giusta.": "The server closed the connection: too many keys in the agent. Edit the connection and under Access choose Agent, then the right key.",
+  "Il server ha chiuso la connessione: troppe chiavi nell'agent. Modifica la connessione e in Accesso scegli Agent, poi la chiave giusta.": "The server closed the connection: too many keys in the agent. Edit the connection and under Sign-in choose Agent, then the right key.",
   "Il server non accetta la chiave scelta e ha chiuso la connessione": "The server does not accept the chosen key and closed the connection",
 
   // Importazione e terminali che continuano

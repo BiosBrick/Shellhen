@@ -76,6 +76,11 @@ export function filesView(): HTMLElement {
   }
   if (shown?.tab !== t || shown.connId !== t.connId) {
     shown = { tab: t, connId: t.connId };
+    // Finché la lettura non finisce non deve restare nulla del server di prima.
+    entries = [];
+    selected.clear();
+    anchor = cursor = 0;
+    pathInput.value = t.path;
     rows.fill(0);
     void load();
   }
@@ -374,7 +379,7 @@ async function remove(items: Entry[]) {
   const dirs = items.some((e) => e.isDir && !e.isLink) ? tr(" Le cartelle vengono eliminate con tutto il contenuto.") : "";
   if (!shown) return;
   const { tab, connId } = shown;
-  if (!(await confirm(tr`Eliminare ${what}?`, tr`L'eliminazione dal server è definitiva.${dirs}`, tr("Elimina")))) return;
+  if (!(await confirm(tr`Eliminare ${what}?`, `${tr`Su ${titleOf(tab)}.`} ${tr`L'eliminazione dal server è definitiva.${dirs}`}`, tr("Elimina")))) return;
   if (isAdmin(connId) && !(await sure(tab.session, tr`Eliminare ${what} come amministratore?`))) return;
   for (const e of items) {
     try {

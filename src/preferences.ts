@@ -348,17 +348,19 @@ function page(): View {
 
   // ---- AI ----
   const model = h("div", { className: "model" });
+  const note = h("small", { role: "status" });
+  const bar = h("i");
+  let drawn = "";
   const paintAi = () => {
     const act = (label: string, run: () => unknown, cls = "") => h("button", { type: "button", className: cls, onclick: () => void (async () => run())().catch(fail) }, label);
     const { phase, have, total } = ai;
     const left = speed > 0 ? (total - have) / speed : 0;
-    const bar = h("i");
     bar.style.width = `${(have / Math.max(1, total)) * 100}%`;
     const amount = tr`${bytes(have)} di ${bytes(total)}`;
     const drop = async () => {
-      if (await confirm(tr("Eliminare il modello?"), tr`Liberi ${bytes(have)}. Le guide già scritte restano; per scriverne altre o avere spiegazioni dovrai scaricarlo di nuovo.`, tr("Elimina"))) await deleteModel();
+      if (await confirm(tr("Eliminare il modello?"), tr`Liberi ${bytes(ai.have)}. Le guide già scritte restano; per scriverne altre o avere spiegazioni dovrai scaricarlo di nuovo.`, tr("Elimina"))) await deleteModel();
     };
-    const [state, note, ...buttons]: [string, string, ...(HTMLElement | false)[]] =
+    const [state, text, ...buttons]: [string, string, ...(HTMLElement | false)[]] =
       phase === "unsupported" ? [tr("Non disponibile su questo computer"), unfit()]
       : phase === "absent" && !measured() ? [tr("Da scaricare"), tr("Provo la velocità di questo computer…")]
       : phase === "absent" ? [tr("Da scaricare"), [tr`${bytes(total)}, una volta sola. Consigliati 16 GB di memoria, minimo 8.`, pace()].filter(Boolean).join(" "), act(tr("Scarica il modello"), downloadModel, "primary")]
@@ -366,10 +368,15 @@ function page(): View {
       : phase === "paused" ? [tr("In pausa"), amount, act(tr("Elimina"), drop), act(tr("Riprendi"), downloadModel, "primary")]
       : phase === "checking" ? [tr("Controllo che il file sia integro"), tr("Pochi secondi")]
       : [tr("Pronto"), tr`Occupa ${bytes(have)}. Si accende solo quando scrivi una guida o chiedi una spiegazione, poi libera la memoria.`, act(tr("Elimina"), drop)];
+    if (note.textContent !== text) note.textContent = text;
+    // Mentre scarica arriva più di un avviso al secondo: i pulsanti restano gli stessi.
+    const now = `${phase} ${buttons.length}`;
+    if (now === drawn) return;
+    drawn = now;
     model.dataset.phase = phase;
     model.replaceChildren(
       h("div", { className: "ticket", "data-tone": phase === "ready" ? "green" : "violet" }, h("span", { className: "badge" }, icon("spark")),
-        h("div", { className: "grow" }, h("strong", {}, `Gemma 4 E2B: ${state}`), h("small", { role: "status" }, note)), ...buttons),
+        h("div", { className: "grow" }, h("strong", {}, `Gemma 4 E2B: ${state}`), note), ...buttons),
       ...(["loading", "paused", "checking"].includes(phase) ? [h("div", { className: "meter" }, bar)] : []));
   };
   paintAi();

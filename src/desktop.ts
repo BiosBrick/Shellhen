@@ -13,6 +13,8 @@ import { engine, tr } from "./i18n";
 class Pipe {
   binaryType = "arraybuffer";
   protocol = "";
+  /** Perché il motore ha chiuso. */
+  why = "";
   readyState = "connecting";
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: ArrayBuffer }) => void) | null = null;
@@ -25,7 +27,7 @@ class Pipe {
   async open(connId: string, session: Session) {
     const ch = new Channel<ArrayBuffer | { exit: string }>();
     ch.onmessage = (m) => {
-      if (!(m instanceof ArrayBuffer)) return this.ended(engine(m.exit));
+      if (!(m instanceof ArrayBuffer)) return this.ended((this.why = engine(m.exit)));
       if (this.readyState === "connecting") this.early.push(m);
       else if (this.readyState === "open") this.deliver(m);
     };
@@ -134,7 +136,7 @@ function vncView(tab: Tab): View {
       r.background = "transparent";
       r.viewOnly = only.checked;
       r.addEventListener("connect", () => { set(true, tr`Connesso a ${address(s)}`); r.focus(); });
-      r.addEventListener("disconnect", () => { if (rfb === r && !disposed) set(false, refused || tr("Connessione chiusa")); });
+      r.addEventListener("disconnect", () => { if (rfb === r && !disposed) set(false, refused || pipe.why || tr("Connessione chiusa")); });
       r.addEventListener("clipboard", (e) => { remoteClip = (e as CustomEvent<{ text: string }>).detail.text; });
       r.addEventListener("securityfailure", (e) => {
         refused = tr`Accesso rifiutato. ${(e as CustomEvent<{ reason?: string }>).detail.reason ?? ""}`;
@@ -165,21 +167,24 @@ function vncView(tab: Tab): View {
   return view;
 }
 
-/** Porte dei tunnel già aperti verso un desktop, una per scheda. */
-const ports = new WeakMap<Tab, number>();
+/** Porte dei tunnel già aperti verso un desktop, una per scheda: valgono finché la connessione è quella. */
+const ports = new WeakMap<Tab, { connId: string; port: number }>();
 
 /** Apre il desktop con il programma del sistema, attraverso il jump host se c'è. */
 async function launch(tab: Tab) {
   const s = tab.session!;
   try {
     if (jumpOf(s)) {
-      await tab.connect();
-      if (!ports.has(tab)) ports.set(tab, await invoke<number>("tunnel_start", {
-        connId: tab.connId,
+      // Lo chiede una persona, che può anche rispondere. Con la linea viva rifarla chiuderebbe un desktop aperto.
+      tab.automatic = false;
+      await tab.connect(tab.down);
+      const { connId } = tab;
+      if (ports.get(tab)?.connId !== connId) ports.set(tab, { connId, port: await invoke<number>("tunnel_start", {
+        connId,
         spec: { id: uid(), kind: "local", listenPort: 0, targetHost: s.host, targetPort: s.port },
-      }));
+      }) });
     }
-    await invoke("rdp_open", { session: s, port: ports.get(tab) ?? null });
+    await invoke("rdp_open", { session: s, port: ports.get(tab)?.port ?? null });
   } catch (e) {
     // Con il jump host caduto il prossimo tentativo riparte da zero.
     ports.delete(tab);
@@ -214,6 +219,12 @@ function rdpView(tab: Tab): View {
     live: false,
     start: () => void run(),
     focus: () => open.focus(),
+    lost: () => {
+      if (!view.live) return;
+      view.live = false;
+      status.textContent = tr("La linea con il jump host è caduta. Premi Apri Desktop remoto per ricollegarti.");
+      tab.changed();
+    },
   };
   return view;
 }

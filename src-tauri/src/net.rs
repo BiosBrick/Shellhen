@@ -6,6 +6,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
+use tokio::time::timeout;
 
 use crate::ssh::{err, Conn, Res};
 use crate::store::Session;
@@ -13,6 +14,71 @@ use crate::term::{Flow, Term, TermCmd, TermOut};
 
 pub trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
+
+/// Quanto si aspetta un dispositivo che non prende più nulla di ciò che si scrive.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// Chi sta solo guardando non scrive nulla, e di una linea sparita non si accorgerebbe mai: ci pensa il
+/// sistema, che controlla dopo 15 secondi di silenzio, poi ogni 5, e dopo tre controlli a vuoto chiude.
+mod alive {
+    use std::ffi::c_void;
+
+    #[cfg(windows)]
+    type Fd = usize;
+    #[cfg(not(windows))]
+    type Fd = i32;
+
+    #[cfg_attr(windows, link(name = "ws2_32"))]
+    extern "system" {
+        fn setsockopt(fd: Fd, level: i32, name: i32, value: *const c_void, len: i32) -> i32;
+        #[cfg(test)]
+        fn getsockopt(fd: Fd, level: i32, name: i32, value: *mut c_void, len: *mut i32) -> i32;
+    }
+
+    // In ordine: controlli accesi, primo controllo, distanza, quanti, e quanto resta senza conferma ciò che si è scritto.
+    #[cfg(target_os = "macos")]
+    const SET: [(i32, i32, i32); 5] = [(0xffff, 8, 1), (6, 0x10, 15), (6, 0x101, 5), (6, 0x102, 3), (6, 0x80, 30)];
+    #[cfg(target_os = "linux")]
+    const SET: [(i32, i32, i32); 5] = [(1, 9, 1), (6, 4, 15), (6, 5, 5), (6, 6, 3), (6, 18, 30_000)];
+    #[cfg(windows)]
+    const SET: [(i32, i32, i32); 5] = [(0xffff, 8, 1), (6, 3, 15), (6, 17, 5), (6, 16, 3), (6, 5, 30)];
+
+    fn fd(tcp: &tokio::net::TcpStream) -> Fd {
+        #[cfg(windows)]
+        return std::os::windows::io::AsRawSocket::as_raw_socket(tcp) as Fd;
+        #[cfg(not(windows))]
+        std::os::fd::AsRawFd::as_raw_fd(tcp)
+    }
+
+    /// Un sistema vecchio può non conoscerne qualcuna: le altre valgono lo stesso.
+    pub fn watch(tcp: &tokio::net::TcpStream) {
+        for (level, name, value) in SET {
+            // Il socket è aperto finché c'è `tcp`, e il valore è un numero da quattro byte.
+            unsafe { setsockopt(fd(tcp), level, name, (&raw const value).cast(), 4) };
+        }
+    }
+
+    /// Ci sono davvero tutte?
+    #[cfg(test)]
+    pub fn watched(tcp: &tokio::net::TcpStream) -> bool {
+        SET.iter().enumerate().all(|(i, (level, name, value))| {
+            let (mut now, mut len) = (0i32, 4i32);
+            let ok = unsafe { getsockopt(fd(tcp), *level, *name, (&raw mut now).cast(), &mut len) } == 0;
+            // Per il primo alcuni sistemi rispondono con un numero loro: basta che non sia zero.
+            ok && if i == 0 { now != 0 } else { now == *value }
+        })
+    }
+}
+
+async fn direct(host: &str, port: u16) -> Res<TcpStream> {
+    let tcp = timeout(Duration::from_secs(15), crate::line::open(host, port))
+        .await
+        .map_err(|_| format!("{host}:{port} non risponde"))?
+        .map_err(|e| format!("{host}:{port}: {e}"))?;
+    let _ = tcp.set_nodelay(true);
+    alive::watch(&tcp);
+    Ok(tcp)
+}
 
 /// Connessione TCP diretta, oppure attraverso un jump host SSH.
 pub async fn dial(via: Option<Arc<Conn>>, host: &str, port: u16) -> Res<Box<dyn Stream>> {
@@ -24,12 +90,18 @@ pub async fn dial(via: Option<Arc<Conn>>, host: &str, port: u16) -> Res<Box<dyn 
             .map_err(|e| format!("Il jump host non riesce a raggiungere {host}:{port}: {e}"))?;
         return Ok(Box::new(ch.into_stream()));
     }
-    let tcp = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect((host, port)))
-        .await
-        .map_err(|_| format!("{host}:{port} non risponde"))?
-        .map_err(|e| format!("{host}:{port}: {e}"))?;
-    let _ = tcp.set_nodelay(true);
-    Ok(Box::new(tcp))
+    Ok(Box::new(direct(host, port).await?))
+}
+
+/// Scrive tutto. Il limite vale per ogni passo: un testo lungo verso un dispositivo lento può volerci molto.
+async fn push(w: &mut (impl AsyncWrite + Unpin), mut data: &[u8], limit: Duration) -> std::io::Result<()> {
+    while !data.is_empty() {
+        match timeout(limit, w.write(data)).await?? {
+            0 => return Err(std::io::ErrorKind::WriteZero.into()),
+            n => data = &data[n..],
+        }
+    }
+    timeout(limit, w.flush()).await?
 }
 
 /// Collega un flusso di byte all'interfaccia senza interpretarlo.
@@ -39,6 +111,11 @@ pub fn raw(stream: Box<dyn Stream>, out: impl Fn(TermOut) + Send + 'static) -> T
 
 pub fn telnet(stream: Box<dyn Stream>, kind: &str, cols: u32, rows: u32, out: impl Fn(TermOut) + Send + 'static) -> Term {
     run(stream, Some(Telnet::new(kind, cols, rows)), out)
+}
+
+/// L'interfaccia riconosce questo testo per riconnettersi.
+fn broken(e: std::io::Error) -> String {
+    format!("Connessione interrotta: {e}")
 }
 
 fn run(stream: Box<dyn Stream>, mut telnet: Option<Telnet>, out: impl Fn(TermOut) + Send + 'static) -> Term {
@@ -63,21 +140,19 @@ fn run(stream: Box<dyn Stream>, mut telnet: Option<Telnet>, out: impl Fn(TermOut
                         Some(TermCmd::Serial(..)) => continue,
                         Some(TermCmd::Close) | None => break "Connessione chiusa".to_string(),
                     };
-                    if let Err(e) = w.write_all(&bytes).await { break e.to_string() }
-                    let _ = w.flush().await;
+                    if let Err(e) = push(&mut w, &bytes, PATIENCE).await { break broken(e) }
                 }
                 n = async { f.ready().await; r.read(&mut buf).await } => {
                     let n = match n {
                         Ok(0) => break "Connessione chiusa dal server".to_string(),
                         Ok(n) => n,
-                        Err(e) => break e.to_string(),
+                        Err(e) => break broken(e),
                     };
                     let data = match &mut telnet {
                         Some(t) => {
                             let (data, reply) = t.feed(&buf[..n]);
                             if !reply.is_empty() {
-                                if let Err(e) = w.write_all(&reply).await { break e.to_string() }
-                                let _ = w.flush().await;
+                                if let Err(e) = push(&mut w, &reply, PATIENCE).await { break broken(e) }
                             }
                             data
                         }
@@ -261,6 +336,29 @@ impl Telnet {
     }
 }
 
+/// Avvia il primo di questi programmi che c'è, e aspetta un po': uno che si chiude subito con un errore
+/// non ha aperto nessuna finestra.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn launch(programs: &[&str], args: &[String], wait: Duration) -> Res<()> {
+    for bin in programs {
+        let mut child = match std::process::Command::new(bin).args(args).spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            r => r.map_err(err)?,
+        };
+        let start = std::time::Instant::now();
+        while start.elapsed() < wait {
+            match child.try_wait().map_err(err)? {
+                Some(s) if s.success() => return Ok(()),
+                Some(_) => return Err("Il programma per il Desktop remoto si è chiuso subito. Apri il desktop nella scheda, oppure installa la versione di FreeRDP con le finestre (sdl-freerdp)".into()),
+                None => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+        std::thread::spawn(move || child.wait());
+        return Ok(());
+    }
+    Err("Per il Desktop remoto installa FreeRDP (pacchetto freerdp)".into())
+}
+
 /// Apre il client Desktop remoto già installato nel sistema.
 pub fn rdp(s: &Session, host: &str, port: u16) -> Res<()> {
     if [host, &s.user].iter().any(|v| v.chars().any(char::is_control)) {
@@ -275,17 +373,8 @@ pub fn rdp(s: &Session, host: &str, port: u16) -> Res<()> {
         if !s.user.is_empty() {
             args.push(format!("/u:{}", s.user));
         }
-        for bin in ["xfreerdp3", "xfreerdp", "wlfreerdp"] {
-            match std::process::Command::new(bin).args(&args).spawn() {
-                Ok(mut child) => {
-                    std::thread::spawn(move || child.wait());
-                    return Ok(());
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(err(e)),
-            }
-        }
-        Err("Per il Desktop remoto installa FreeRDP (pacchetto freerdp)".into())
+        // Le prime due hanno finestre proprie per password e certificato; le altre li chiedono nel terminale.
+        launch(&["sdl-freerdp3", "sdl-freerdp", "xfreerdp3", "xfreerdp", "wlfreerdp"], &args, Duration::from_secs(3))
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -322,6 +411,11 @@ fn rdp_file(s: &Session, address: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    use tokio::io::ReadBuf;
+
     use super::*;
 
     #[test]
@@ -332,6 +426,66 @@ mod tests {
         assert!(text.contains("username:s:anna\r\n"));
         s.share_clipboard = true;
         assert!(rdp_file(&s, "x").contains("redirectclipboard:i:1\r\n"));
+    }
+
+    #[tokio::test]
+    async fn una_linea_ferma_si_controlla() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        assert!(!alive::watched(&TcpStream::connect(("127.0.0.1", port)).await.unwrap()));
+        assert!(alive::watched(&direct("127.0.0.1", port).await.unwrap()));
+    }
+
+    /// Una linea caduta: chi legge riceve un errore, e ciò che si scrive non parte.
+    struct Down;
+
+    impl AsyncRead for Down {
+        fn poll_read(self: Pin<&mut Self>, _: &mut Context<'_>, _: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Err(std::io::ErrorKind::TimedOut.into()))
+        }
+    }
+
+    impl AsyncWrite for Down {
+        fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, _: &[u8]) -> Poll<std::io::Result<usize>> {
+            Poll::Pending
+        }
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+        fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn una_linea_caduta_si_riconosce() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let _t = raw(Box::new(Down), move |o| if let TermOut::Exit(r) = o { let _ = tx.send(r); });
+        let said = timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
+        assert!(said.starts_with("Connessione interrotta: "), "{said}");
+        let stuck = timeout(Duration::from_secs(5), push(&mut Down, b"x", Duration::from_millis(50))).await.unwrap();
+        assert_eq!(stuck.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        // Lento ma vivo: il totale può superare il limite di un passo.
+        let (mut a, mut b) = tokio::io::duplex(1);
+        let slow = tokio::spawn(async move {
+            let mut got = [0; 8];
+            for g in &mut got {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                *g = b.read_u8().await.unwrap();
+            }
+            got
+        });
+        push(&mut a, b"12345678", Duration::from_millis(500)).await.unwrap();
+        assert_eq!(&slow.await.unwrap(), b"12345678");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn un_programma_che_si_chiude_subito_si_dice() {
+        let go = |all: &[&str]| launch(all, &["2".into()], Duration::from_secs(1));
+        assert!(go(&["/non/esiste", "false"]).unwrap_err().contains("si è chiuso subito"));
+        assert!(go(&["/non/esiste", "sleep", "false"]).is_ok() && go(&["true"]).is_ok());
+        assert!(go(&["/non/esiste"]).unwrap_err().contains("installa FreeRDP"));
     }
 
     #[test]

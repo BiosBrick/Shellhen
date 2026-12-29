@@ -90,8 +90,8 @@ function dashboard(tab: Tab): View {
   let folder = "/";
   let cpuBefore: Snapshot["cpu"] = null;
   let netBefore: ({ t: number } & Pair) | null = null;
-  /** Porta del server -> porta locale già aperta. */
-  const forwarded = new Map<number, number>();
+  /** Tunnel in apertura: un secondo clic aspetta lo stesso. */
+  const opening = new Map<string, Promise<void>>();
 
   const cpu = new PercentChart("CPU");
   const ram = new PercentChart(tr("Memoria"));
@@ -312,7 +312,7 @@ function dashboard(tab: Tab): View {
       const list = await read<Port[]>("ports");
       if (turn !== now) return;
       draw = () => table([tr("Porta"), tr("Servizio"), tr("Visibile da"), ""], list.map((p) => {
-        const local = forwarded.get(p.port);
+        const local = tab.runningTunnels.get(tunnelOf(p).id);
         const kind = [KNOWN[p.port], p.process].filter(Boolean).join(", ");
         return [
           local ? `${p.port} → localhost:${local}` : String(p.port), kind || tr("Sconosciuto"),
@@ -388,17 +388,21 @@ function dashboard(tab: Tab): View {
     await edit(tab, path, () => {}, line);
   }
 
+  /** La stessa porta può ascoltare su più indirizzi, ognuno con il suo servizio. */
+  const tunnelOf = (p: Port): Session["tunnels"][number] => {
+    const targetHost = anyAddress(p.address) ? "localhost" : p.address;
+    return { id: `port:${targetHost}:${p.port}`, kind: "local", listenPort: 0, targetHost, targetPort: p.port };
+  };
+
   /** Porta sul computer dell'utente una porta del server, una volta sola. */
   async function forward(p: Port): Promise<number> {
-    const known = forwarded.get(p.port);
-    if (known) return known;
-    const targetHost = anyAddress(p.address) ? "localhost" : p.address;
-    const local = await invoke<number>("tunnel_start", {
-      connId: tab.connId, spec: { id: uid(), kind: "local", listenPort: 0, targetHost, targetPort: p.port },
-    });
-    forwarded.set(p.port, local);
-    redraw();
-    return local;
+    const t = tunnelOf(p);
+    if (!tab.runningTunnels.has(t.id)) {
+      if (!opening.has(t.id)) opening.set(t.id, tab.startTunnel(t).finally(() => opening.delete(t.id)));
+      await opening.get(t.id);
+      redraw();
+    }
+    return tab.runningTunnels.get(t.id)!;
   }
 
   const sorry = (e: unknown) => {
@@ -448,7 +452,6 @@ function dashboard(tab: Tab): View {
 
   async function connect(force = false) {
     again.hidden = true;
-    forwarded.clear();
     try {
       await tab.connect(force);
       paintAdmin();
@@ -466,13 +469,15 @@ function dashboard(tab: Tab): View {
   filter.oninput = redraw;
   const view: View = {
     el: h("div", { className: "view dash" },
-      h("header", {}, title, filter, toggle, button(tr("Modifica sicura…"), () => (tab.connected ? openSafe(s, tab.connId) : undefined)), button(tr("Aggiorna"), refresh), again, button(tr("Controlla…"), () => openCheckup([s.id])), button(tr("Terminale"), () => openTab(s), "primary")),
+      h("header", {}, title, filter, toggle, button(tr("Modifica sicura…"), () => (tab.connected ? openSafe(s, tab.connId) : undefined)), button(tr("Aggiorna"), refresh), again, !!s.id && button(tr("Controlla…"), () => openCheckup([s.id])), button(tr("Terminale"), () => openTab(s), "primary")),
       nav, strip, body),
     live: false,
     start: () => {
       go("overview");
       void connect().then(() => { if (!disposed) void tick(); });
     },
+    // Un tunnel si può fermare dalla pagina Tunnel: tornando qui la riga deve dirlo.
+    focus: () => { if (page === "ports" && view.live) redraw(); },
     lost: () => {
       view.live = false;
       tab.changed();

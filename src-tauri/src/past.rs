@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
 
-use crate::disk;
+use crate::{backup, disk};
 use crate::files::{decode, saved, Saved};
 use crate::put::{mark, refused, How, Putter, Src};
 use crate::queue::{Control, Flow, Job};
@@ -54,7 +54,17 @@ impl Limits {
     }
 
     fn load(dir: &Path) -> Self {
-        Self::of(&crate::backup::load(dir, "settings").ok().flatten().unwrap_or(Value::Null))
+        let now = backup::load(dir, "settings");
+        if let Ok(Some(v)) = &now {
+            return Self::of(v);
+        }
+        // Rovinate o sparite: valgono quelle dell'ultima copia buona.
+        let old = backup::dates(dir, "settings");
+        let copy = old.iter().find_map(|at| backup::read_version(dir, "settings", *at).ok());
+        let base = Self::of(copy.as_ref().unwrap_or(&Value::Null));
+        // Se una scelta c'era e non si riesce a leggerla, nel dubbio non si elimina nulla.
+        let lost = copy.is_none() && (now.is_err() || !old.is_empty());
+        if lost { Limits { count: usize::MAX, days: u64::MAX, bytes: u64::MAX, ..base } } else { base }
     }
 }
 
@@ -350,7 +360,7 @@ async fn real(sftp: &SftpSession, path: &str) -> String {
 
 /// Applica i limiti a tutte le versioni e dice quanto spazio occupano quelle rimaste.
 fn trim(dir: &Path, limits: &Limits) -> u64 {
-    let oldest = now().saturating_sub(limits.days * 86_400_000);
+    let oldest = now().saturating_sub(limits.days.saturating_mul(86_400_000));
     let day = Duration::from_secs(86400);
     let mut all: Vec<(u64, u64, PathBuf)> = vec![];
     let dirs = |p: &Path| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
@@ -372,10 +382,10 @@ fn trim(dir: &Path, limits: &Limits) -> u64 {
         all.extend(here);
     }
     all.sort_by_key(|f| std::cmp::Reverse(f.0));
-    let (mut used, mut full) = (0, false);
+    let (mut used, mut full) = (0u64, false);
     for (at, size, f) in all {
         // Finito lo spazio se ne vanno tutte le più vecchie, anche quelle piccole.
-        full |= at < oldest || used + size > limits.bytes;
+        full |= at < oldest || used.saturating_add(size) > limits.bytes;
         if full {
             let _ = std::fs::remove_file(f);
         } else {
@@ -582,6 +592,35 @@ mod tests {
         clear(d.path()).unwrap();
         clear(d.path()).unwrap();
         assert_eq!((usage(d.path()).unwrap(), root(d.path()).exists()), ((0, 0), false));
+    }
+
+    #[test]
+    fn impostazioni_rovinate_non_eliminano_versioni() {
+        let year = r#"{"versionsDays":365}"#;
+        // (impostazioni, copia, resta una versione di 60 giorni fa?, accese?)
+        for (now, copy, stays, on) in [
+            (Some("{rotto"), Some(year), true, true),
+            (None, Some(year), true, true),
+            (Some("{rotto"), None, true, true),
+            (None, Some("{rotta"), true, true),
+            (None, None, false, true),
+            (Some("{rotto"), Some(r#"{"versions":false}"#), false, false),
+            (Some(year), Some("{}"), true, true),
+        ] {
+            let d = tempfile::tempdir().unwrap();
+            let folder = root(d.path()).join("c").join("f");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join((super::now() - 60 * 86_400_000).to_string()), "x").unwrap();
+            if let Some(t) = now {
+                settings(d.path(), t);
+            }
+            if let Some(t) = copy {
+                let b = d.path().join("backups").join("settings");
+                std::fs::create_dir_all(&b).unwrap();
+                std::fs::write(b.join("1.json"), t).unwrap();
+            }
+            assert_eq!((usage(d.path()).unwrap().0 == 1, Limits::load(d.path()).on), (stays, on), "{now:?} {copy:?}");
+        }
     }
 
     #[test]

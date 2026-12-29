@@ -141,6 +141,8 @@ const render = () => redraw(home, paint);
 function paint() {
   if (home.hidden) return;
   const all = allSessions();
+  // Senza connessioni il pulsante per uscire dalla selezione non c'è.
+  if (!all.length) selecting = false;
   const ids = new Set(all.map((s) => s.id));
   for (const id of selected) if (!ids.has(id)) selected.delete(id);
   const types = [...new Set(all.map(protocol))];

@@ -236,7 +236,11 @@ fn keep_secret(id: &str, secret: Option<Zeroizing<String>>) -> Res<()> {
         None => Ok(()),
         Some("") => secrets::all()?.delete(id),
         Some(s) => secrets::all()?.set(id, s),
+    }?;
+    if secret.is_some() {
+        devices::touch();
     }
+    Ok(())
 }
 
 /// `secret`: assente = invariato, vuoto = elimina, altrimenti salva.
@@ -429,7 +433,7 @@ async fn probe(targets: Vec<Target>) -> Res<HashMap<String, Option<u64>>> {
         tasks.spawn(async move {
             let _slot = slots.acquire_owned().await;
             let start = std::time::Instant::now();
-            let open = tokio::net::TcpStream::connect((t.host.as_str(), t.port));
+            let open = line::open(&t.host, t.port);
             let ok = tokio::time::timeout(std::time::Duration::from_secs(4), open).await;
             (t.id, matches!(ok, Ok(Ok(_))).then(|| start.elapsed().as_millis() as u64))
         });
@@ -695,7 +699,7 @@ async fn save_typed(handle: &AppHandle, mut remember: Vec<(String, String)>, own
     if !remember.is_empty() {
         let write = move || {
             let safe = secrets::all()?;
-            remember.into_iter().try_for_each(|(id, s)| safe.set(&id, &Zeroizing::new(s)))
+            remember.into_iter().try_for_each(|(id, s)| safe.set(&id, &Zeroizing::new(s)).map(|_| devices::touch()))
         };
         let saved = match unlock::open(handle).await {
             Ok(()) => tokio::task::spawn_blocking(write).await.map_err(err).and_then(|r| r),
@@ -1947,14 +1951,12 @@ pub struct Stats {
     disk: String,
 }
 
-/// Carico, memoria e disco del server; `None` se non è Linux.
+/// Carico, memoria e disco del server; `None` se non è Linux o non esegue comandi.
 #[tauri::command]
 async fn stats(app: State<'_, App>, conn_id: String) -> Res<Option<Stats>> {
     let conn = app.conn(&conn_id)?;
-    let out = conn
-        .exec("cat /proc/loadavg /proc/meminfo 2>/dev/null; echo CPUS $(nproc 2>/dev/null); df -P / 2>/dev/null | tail -1")
-        .await?;
-    Ok(parse_stats(&out))
+    let ask = "cat /proc/loadavg /proc/meminfo 2>/dev/null; echo CPUS $(nproc 2>/dev/null); df -P / 2>/dev/null | tail -1";
+    Ok(conn.poll(ask, std::time::Duration::from_secs(10)).await?.as_deref().and_then(parse_stats))
 }
 
 fn parse_stats(out: &str) -> Option<Stats> {

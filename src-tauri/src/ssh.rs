@@ -688,6 +688,8 @@ pub struct Conn {
     warned: AtomicBool,
     /// Ha già accettato almeno un canale.
     used: AtomicBool,
+    /// Quante volte di fila [`poll`](Self::poll) non ha avuto una risposta intera.
+    mute: AtomicUsize,
     /// Lavori in corso, un posto ciascuno: chi vuole chiuderla con calma li chiede tutti.
     work: Arc<Semaphore>,
     /// Segreto da salvare perché l'utente ha scelto "ricorda".
@@ -802,6 +804,46 @@ impl Conn {
         Ok(String::from_utf8_lossy(&out).into_owned())
     }
 
+    /// Una domanda che si ripete ogni tanto: ha un tempo massimo e non lascia nulla di aperto. `None` se il
+    /// server non esegue comandi, o se per tre volte di fila ha accettato la domanda senza finire di rispondere.
+    pub async fn poll(&self, command: &str, limit: Duration) -> Res<Option<String>> {
+        if self.mute.load(Ordering::Relaxed) >= 3 {
+            return Ok(None);
+        }
+        let late = |_| "Tempo scaduto: il server non risponde";
+        let mut ch = tokio::time::timeout(limit, self.handle.channel_open_session()).await.map_err(late)?.map_err(err)?;
+        let answer = async {
+            ch.exec(true, command).await.map_err(err)?;
+            // Nessun input: un menu che lo aspetta termina.
+            let _ = ch.eof().await;
+            let mut out = Vec::new();
+            while let Some(msg) = ch.wait().await {
+                match msg {
+                    ChannelMsg::Data { data } => out.extend_from_slice(&data),
+                    ChannelMsg::Failure => return Ok(None),
+                    _ => {}
+                }
+                if out.len() > 1 << 20 {
+                    break;
+                }
+            }
+            Ok(Some(String::from_utf8_lossy(&out).into_owned()))
+        };
+        let answer = tokio::time::timeout(limit, answer).await;
+        // Lasciarlo andare non basta a chiuderlo; se è già chiuso non succede nulla.
+        let _ = ch.close().await;
+        match answer {
+            Ok(r) => {
+                self.mute.store(0, Ordering::Relaxed);
+                r
+            }
+            Err(e) => {
+                self.mute.fetch_add(1, Ordering::Relaxed);
+                Err(late(e).into())
+            }
+        }
+    }
+
     /// Come [`exec`](Self::exec), ma unisce lo standard error e dà il codice di uscita.
     pub async fn exec_full(&self, command: &str) -> Res<(String, Option<u32>)> {
         let mut ch = self.channel().await?;
@@ -839,8 +881,9 @@ impl Conn {
 
     /// Chiede le variabili della sessione. Quasi tutti i server ne accettano
     /// poche (`AcceptEnv`) e rifiutano le altre: va detto, non è un errore.
-    async fn set_env(&self, ch: &mut Channel<Msg>) -> Res<()> {
-        let mut refused = vec![];
+    /// Restituisce quante risposte mancano ancora.
+    async fn set_env(&self, ch: &mut Channel<Msg>) -> Res<usize> {
+        let (mut refused, mut late) = (vec![], 0);
         for (name, value) in self.env_vars.iter().filter_map(|v| v.split_once('=')) {
             ch.set_env(true, name, value).await.map_err(err)?;
             let reply = async {
@@ -858,6 +901,7 @@ impl Conn {
                 // Un server che non risponde non risponderà neanche alle altre.
                 Err(_) => {
                     refused.push(name);
+                    late = 1;
                     break;
                 }
             }
@@ -865,7 +909,7 @@ impl Conn {
         if !refused.is_empty() && !self.warned.swap(true, Ordering::SeqCst) {
             (self.notice)(format!("Variabili non accettate dal server: {}. Vanno permesse con AcceptEnv in sshd_config.", refused.join(", ")));
         }
-        Ok(())
+        Ok(late)
     }
 
     /// Apre una shell interattiva; più shell condividono la stessa connessione.
@@ -918,9 +962,7 @@ impl Conn {
             .await
             .map_err(err)?;
         // Nelle shell che continuano le variabili sono già nel comando.
-        if command.is_none() {
-            self.set_env(&mut ch).await?;
-        }
+        let mut late = if command.is_none() { self.set_env(&mut ch).await? } else { 0 };
         if let Some(cookie) = &self.x11 {
             ch.request_x11(false, false, crate::x11::PROTOCOL, cookie.as_str(), 0)
                 .await
@@ -974,7 +1016,7 @@ impl Conn {
             let _ = write.close().await;
         });
 
-        let f = flow.clone();
+        let (f, writer) = (flow.clone(), tx.downgrade());
         tokio::spawn(async move {
             let mut reason = "Connessione chiusa".to_string();
             let mut ended = false;
@@ -1001,7 +1043,14 @@ impl Conn {
                         reason = "Sessione terminata".into();
                         ended = true;
                     }
-                    Some(ChannelMsg::Failure) => reason = "Il server ha rifiutato la shell".into(),
+                    // Le risposte arrivano in ordine: prima quella in ritardo sulle variabili.
+                    Some(ChannelMsg::Success | ChannelMsg::Failure) if late > 0 => late -= 1,
+                    Some(ChannelMsg::Failure) => {
+                        reason = "Il server ha rifiutato la shell".into();
+                        // Il server può lasciare aperto il canale, e l'interfaccia non conoscerlo ancora.
+                        let _ = writer.upgrade().map(|w| w.send(TermCmd::Close));
+                        break;
+                    }
                     Some(ChannelMsg::Close) => break,
                     // Il canale sparisce senza saluti: è caduta la linea.
                     // L'interfaccia riconosce questo testo per riconnettersi.
@@ -1188,6 +1237,7 @@ async fn connect_one(hop: Hop, way: &str, parent: Option<Arc<Conn>>, env: &Env) 
         past: Default::default(),
         warned: AtomicBool::new(false),
         used: AtomicBool::new(false),
+        mute: Default::default(),
         work: Arc::new(Semaphore::new(WORKS as usize)),
         remember: Mutex::new(remember.into_iter().chain(keep).collect()),
         admin: crate::admin::Admin::new(env.ask.clone()),
@@ -1221,6 +1271,7 @@ pub(crate) async fn place<P: crate::place::Place>(s: &Session, parent: Option<Ar
         past: Default::default(),
         warned: AtomicBool::new(false),
         used: AtomicBool::new(false),
+        mute: Default::default(),
         work: Arc::new(Semaphore::new(WORKS as usize)),
         remember: Mutex::new(secrets),
         admin: crate::admin::Admin::new(env.ask.clone()),
@@ -1507,11 +1558,15 @@ async fn authenticate(
     let mut coded = false;
     // Per un'altra strada lo stesso indirizzo può essere un altro computer.
     let mut recall = Recall::new(&env.mode, way.to_string());
+    // Con "password" il server può dare la stessa risposta anche a chi chiede il codice: una rifiutata si
+    // riprova rispondendo alle domande, se il server ne fa. `refused`: la password, se è stata scritta a mano, e se va ricordata.
+    let mut refused: Option<(String, bool, bool)> = None;
+    let (mut questions, mut useless, mut wrong) = (false, false, false);
     for attempt in 0..4 {
         if handle.is_closed() {
             break;
         }
-        if methods.has(MethodKind::Password) {
+        if methods.has(MethodKind::Password) && !(questions && methods.has(MethodKind::KeyboardInteractive)) {
             env.step("Provo con la password", &[]);
             let (known, typed) = match stored.take(env).await {
                 Some(p) => (Some(p), false),
@@ -1545,6 +1600,9 @@ async fn authenticate(
                 if keep {
                     remember = Some((secret_id.clone(), pw));
                 }
+            } else {
+                refused = Some((pw, typed, keep));
+                questions = !useless;
             }
             if ok {
                 return Ok(remember);
@@ -1553,7 +1611,9 @@ async fn authenticate(
         } else if methods.has(MethodKind::KeyboardInteractive) {
             trying("interactive", "", String::new(), None);
             env.step("Il server fa le sue domande", &[]);
-            let mut typed: Option<String> = None;
+            let (mut typed, mut keep): (Option<String>, Option<String>) = (None, None);
+            // Le domande di questo giro: la password, e altro.
+            let (mut password, mut other) = (false, false);
             let mut step = handle
                 .authenticate_keyboard_interactive_start(user, None)
                 .await
@@ -1564,21 +1624,37 @@ async fn authenticate(
                         if let Some(p) = &typed {
                             recall.accepted(p);
                         }
-                        return Ok(remember);
+                        return Ok(keep.map(|p| (secret_id.clone(), p)).or(remember));
                     }
-                    KeyboardInteractiveAuthResponse::Failure { remaining_methods, .. } => {
+                    KeyboardInteractiveAuthResponse::Failure { remaining_methods, partial_success } => {
                         methods.0 = remaining_methods;
+                        if let Some(p) = keep.filter(|_| partial_success) {
+                            remember = Some((secret_id.clone(), p));
+                        }
+                        // Domande che non riguardano la password non servono a chi ne ha sbagliata una.
+                        useless = !password;
+                        questions &= password;
+                        wrong = password && !other && !partial_success;
                         env.step("Risposte non accettate", &[]);
                         break;
                     }
                     KeyboardInteractiveAuthResponse::InfoRequest { name, instructions, prompts } => {
                         let is_password = prompts.len() == 1
                             && !prompts[0].echo
-                            && prompts[0].prompt.to_lowercase().contains("password");
+                            && prompts[0].prompt.to_lowercase().contains("password")
+                            && !["one-time", "otp"].iter().any(|w| prompts[0].prompt.to_lowercase().contains(w));
+                        password |= is_password;
+                        other |= !is_password && !prompts.is_empty();
                         let (known, by_hand) = if is_password {
-                            match stored.take(env).await {
-                                Some(p) => (Some(p), false),
-                                None => (recall.next().await, true),
+                            match refused.take() {
+                                Some((p, by_hand, save)) => {
+                                    keep = save.then(|| p.clone());
+                                    (Some(p), by_hand)
+                                }
+                                None => match stored.take(env).await {
+                                    Some(p) => (Some(p), false),
+                                    None => (recall.next().await, true),
+                                },
                             }
                         } else if !coded && prompts.len() == 1 && asks_code(&prompts[0].prompt) {
                             // Una volta sola: se è sbagliato lo scrive la persona.
@@ -1592,20 +1668,24 @@ async fn authenticate(
                         } else if let Some(p) = known {
                             vec![p]
                         } else {
-                            env.ask(Ask {
+                            let again = if is_password && wrong { "Password non accettata, riprova." } else { "" };
+                            let a = env.ask(Ask {
                                 kind: "secret",
                                 title: format!("{user}@{}", s.host),
-                                message: [name, instructions].join("\n").trim().to_string(),
+                                message: [&name, &instructions, again].map(|t| t.trim()).join("\n").trim().to_string(),
                                 fields: prompts
                                     .into_iter()
                                     .map(|p| Field { label: p.prompt, echo: p.echo })
                                     .collect(),
-                                can_remember: false,
+                                can_remember: is_password && can_remember && s.auth != "key" && s.auth != "agent",
                                 change: None,
                             })
                             .await
-                            .ok_or("Accesso annullato")?
-                            .values
+                            .ok_or("Accesso annullato")?;
+                            if is_password && a.remember {
+                                keep = a.values.first().cloned();
+                            }
+                            a.values
                         };
                         if by_hand {
                             typed = values.first().cloned();

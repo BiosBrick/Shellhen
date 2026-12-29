@@ -108,19 +108,26 @@ pub struct Shared {
     identities: Res<Vec<Identity>>,
     /// Impostazioni illeggibili fermano solo chi prende qualcosa dalla sua cartella.
     folders: Res<HashMap<String, Defaults>>,
+    /// Le cartelle con valori che non si leggono, e il jump host che c'è scritto: fermano solo le loro connessioni.
+    broken: HashMap<String, String>,
 }
 
 impl Shared {
     fn new(identities: Res<Vec<Identity>>, settings: &Value) -> Self {
-        let folders = settings["folders"].as_object().into_iter().flatten();
-        let folders = folders.filter_map(|(k, v)| Some((k.clone(), Defaults::deserialize(v).ok()?))).collect();
-        Self { identities, folders: Ok(folders) }
+        let (mut folders, mut broken) = (HashMap::new(), HashMap::new());
+        for (k, v) in settings["folders"].as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
+            match Defaults::deserialize(v) {
+                Ok(d) => drop(folders.insert(k.clone(), d)),
+                Err(_) => drop(broken.insert(k.clone(), v["jump"].as_str().unwrap_or_default().to_string())),
+            }
+        }
+        Self { identities, folders: Ok(folders), broken }
     }
 
     pub fn load(dir: &Path) -> Self {
         match backup::load(dir, "settings") {
             Ok(v) => Self::new(load(dir), &v.unwrap_or_default()),
-            Err(e) => Self { identities: load(dir), folders: Err(e) },
+            Err(e) => Self { identities: load(dir), folders: Err(e), broken: HashMap::new() },
         }
     }
 
@@ -134,7 +141,15 @@ impl Shared {
     fn sure(&self, s: &Session) -> Res<()> {
         let way = if s.is_ours() { s.proxy.kind.is_empty() && (s.jump.is_empty() || s.jump == NONE) } else { s.jump.is_empty() && s.protocol != "serial" };
         let asks = !s.folder.is_empty() && (way || s.env.is_empty() || (s.is_ssh() && s.identity == FOLDER));
-        if asks { self.folders.as_ref().map(drop).map_err(String::clone) } else { Ok(()) }
+        if !asks {
+            return Ok(());
+        }
+        self.folders.as_ref().map_err(String::clone)?;
+        let mut up = s.folder.match_indices('/').map(|(i, _)| &s.folder[..i]).chain([s.folder.as_str()]);
+        match up.find(|f| self.broken.contains_key(*f)) {
+            Some(f) => Err(format!("I valori della cartella {f} non si leggono: tasto destro sulla cartella, Valori della cartella, controllali e salva")),
+            None => Ok(()),
+        }
     }
 
     /// Il valore della cartella più vicina che ne sceglie uno.
@@ -314,7 +329,7 @@ impl Shared {
 
     /// Una cartella manda le sue connessioni da questo jump host?
     pub fn leads(&self, id: &str) -> Res<bool> {
-        Ok(self.folders.as_ref().map_err(String::clone)?.values().any(|d| d.jump == id))
+        Ok(self.folders.as_ref().map_err(String::clone)?.values().map(|d| &d.jump).chain(self.broken.values()).any(|j| j == id))
     }
 
     /// L'identità che usa davvero; vuoto = un accesso suo.
@@ -583,6 +598,22 @@ mod tests {
             assert_eq!(road(s).unwrap(), hops);
         }
         assert!(shared.alone(&mut [session("web", "A")]).is_err());
+    }
+
+    #[test]
+    fn valori_di_una_cartella_illeggibili_fermano_solo_i_suoi() {
+        let folders = json!({ "A": { "jump": "b", "env": "prod", "proxy": { "kind": "socks5", "host": "p", "port": 80800 } }, "C": { "env": "dev" }, "D": null });
+        let shared = Shared::of(&json!([]), &json!({ "folders": folders }));
+        let road = |s: Session| shared.road(s, vec![session("b", "")]).map(|c| c.len());
+        for at in ["A", "A/dentro"] {
+            assert!(road(session("web", at)).unwrap_err().starts_with("I valori della cartella A non si leggono"));
+        }
+        for at in ["", "C", "D", "AB"] {
+            assert_eq!(road(session("web", at)).unwrap(), 1, "{at}");
+        }
+        let own = Session { proxy: Proxy { kind: "none".into(), ..Default::default() }, env: NONE.into(), ..session("web", "A") };
+        assert_eq!(road(own).unwrap(), 1);
+        assert!(shared.leads("b").unwrap() && !shared.leads("c").unwrap());
     }
 
     #[test]

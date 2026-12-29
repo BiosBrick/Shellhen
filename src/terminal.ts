@@ -109,6 +109,13 @@ export function send(to: Pane[], data: string) {
   return write(to.map((p) => p.id), data);
 }
 
+/**
+ * Ciò che il terminale manda da solo: identità, posizione, misure, colori, fuoco e mouse.
+ * ESC[1;2R è anche F3 con Maiusc: vale come risposta, perché altrove finirebbe scritta tra i comandi.
+ */
+export const ownReply = (d: string) =>
+  /^\x1b(\[([?>][\d;]*(\$y|[cnRS])|[\d;]+\$y|\d+n|\d+;\d+R|[468];[\d;]*t|[IO]|<[\d;]+[Mm]|M[^]{3})|[\]P][^]+)$/.test(d);
+
 const isLinux = !isMac && navigator.userAgent.includes("Linux");
 /** Ultimo testo selezionato col mouse: scrivendo la selezione sparisce, ma il tasto centrale la incolla ancora. */
 let selected = "";
@@ -226,11 +233,8 @@ export class Pane {
     // bloccherebbe tutta l'app. Oltre una soglia che nessun programma usa si ignorano.
     for (const final of "ILMSTZb") this.term.parser.registerCsiHandler({ final }, ([n]) => +n > 10000);
     this.paint();
-    this.el.addEventListener("mouseup", () => {
-      if (!this.term.hasSelection()) return;
-      selected = this.term.getSelection();
-      if (settings.copyOnSelect) void this.copy().catch(fail);
-    });
+    // Il mouse si può rilasciare ovunque; la finestra lo sente dopo xterm, che ha già chiuso la selezione.
+    this.el.addEventListener("mousedown", () => window.addEventListener("mouseup", this.picked, { once: true }), true);
     this.term.onData((d) => this.input(d));
     this.term.onResize(({ cols, rows }) => {
       if (this.live) void invoke("term_resize", { id: this.id, cols, rows });
@@ -310,6 +314,12 @@ export class Pane {
     this.observer = new ResizeObserver(() => this.fit());
   }
 
+  private picked = () => {
+    if (!this.term.hasSelection()) return;
+    selected = this.term.getSelection();
+    if (settings.copyOnSelect) void this.copy().catch(fail);
+  };
+
   // ---- cartella della shell ----
 
   private enter(path: string | null) {
@@ -320,6 +330,7 @@ export class Pane {
 
   /** Tasti in partenza verso il server. */
   typed(d: string) {
+    if (ownReply(d)) return;
     this.memory.typed(d);
     if (!d.includes("\r")) return;
     this.entered = true;
@@ -657,7 +668,8 @@ export class Pane {
     } else if (this.live) {
       // Chi scrive da sé ha già altro da fare; le risposte automatiche del terminale iniziano con ESC.
       if (!d.startsWith("\x1b")) this.draft = "";
-      send(broadcast ? targets() : [this], d).catch(fail);
+      // Quelle risposte servono solo a chi le ha chieste: negli altri terminali sarebbero testo scritto a caso.
+      send(broadcast && !ownReply(d) ? targets() : [this], d).catch(fail);
     } else if (!this.opening && !d.startsWith("\x1b")) {
       // Le sequenze che iniziano con ESC le manda anche il terminale da solo.
       const waiting = this.retry;
@@ -978,6 +990,7 @@ export class Pane {
     clearTimeout(this.quiet);
     clearTimeout(this.retry);
     clearTimeout(this.listen);
+    window.removeEventListener("mouseup", this.picked);
     this.marks.dispose();
     this.observer.disconnect();
     this.memory.dispose();
@@ -1009,6 +1022,8 @@ export class Tab {
   story: Story | null = null;
   el = h("div", { className: "tab-body" });
   connected = false;
+  /** La linea della vista è caduta: `connected` resta vero finché non ci si ricollega. */
+  down = false;
   /** Per un file: la scheda da cui è stato aperto. */
   from?: Tab;
   runningTunnels = new Map<string, number>();
@@ -1085,6 +1100,7 @@ export class Tab {
   closed() {
     this.quiet(0);
     if (!this.view) return;
+    this.down = true;
     this.automatic = this.dropped = settings.reconnect;
     this.view.lost?.();
   }
@@ -1117,6 +1133,7 @@ export class Tab {
         throw tr("Scheda chiusa");
       }
       this.connected = this.again = true;
+      this.down = false;
       // Le connessioni dirette senza SSH non hanno nulla da dire.
       this.info = await invoke<ConnInfo[]>("conn_info", { connId: this.connId }).catch(() => []);
       this.dropped = false;
@@ -1261,7 +1278,7 @@ export class Tab {
   }
 
   closePane(p: Pane) {
-    if (this.panes.length === 1) return closeTab(this);
+    if (this.panes.length === 1) return askClose(this);
     const box = p.el.parentElement!;
     const other = (box.firstElementChild === p.el ? box.lastElementChild : box.firstElementChild) as HTMLElement;
     other.style.flex = box.style.flex;
@@ -1368,14 +1385,21 @@ export function moveTab(t: Tab, to: number) {
   onChange();
 }
 
-export function activate(t: Tab | null) {
+/** La pagina iniziale copre le schede. */
+let atHome = () => false;
+export const setAtHome = (f: () => boolean) => { atHome = f; };
+
+/** `show`: la porta davanti, con la tastiera; senza, è solo quella che si ritroverà lasciando la pagina iniziale. */
+export function activate(t: Tab | null, show = true) {
   active = t;
-  activateHooks.forEach((f) => f());
+  if (show) activateHooks.forEach((f) => f());
   for (const x of tabs) x.el.hidden = x !== t;
-  if (t) t.activity = false;
-  t?.panes.forEach((p) => p.fit());
-  t?.current?.term.focus();
-  t?.view?.focus?.();
+  if (show) {
+    if (t) t.activity = false;
+    t?.panes.forEach((p) => p.fit());
+    t?.current?.term.focus();
+    t?.view?.focus?.();
+  }
   // Cambiando scheda l'invio multiplo non deve colpire terminali inattesi.
   if (broadcast === "tab") broadcast = null;
   paintBroadcast();
@@ -1388,7 +1412,7 @@ export function closeTab(t: Tab) {
   tabs.splice(i, 1);
   void t.dispose();
   closeHooks.forEach((f) => f(t));
-  if (active === t) activate(tabs[Math.min(i, tabs.length - 1)] ?? null);
+  if (active === t) activate(tabs[Math.min(i, tabs.length - 1)] ?? null, !atHome());
   else onChange();
 }
 
